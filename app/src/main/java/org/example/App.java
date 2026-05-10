@@ -6,15 +6,7 @@ package org.example;
 public class App {
 
     public static void main(String[] args) {
-        System.out.println("[#] Iniciando el servidor");
-        Server server = new Server();
-        server.connect();
-
-        DataBase db = new DataBase();
-        db.connect();
-        System.out.print("sql");
-        server.readAndExecuteSQL(db);
-        System.out.print("sql1");
-        db.close();
+		SelectQuery sq = new SelectQuery();
+		sq.run();
     }
 }

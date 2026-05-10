@@ -54,6 +54,35 @@ public class DataBase {
         }
     }
 
+    public String executeSQLWithResult(String sql) {
+        if (conexion == null) {
+            return "[!]: No hay conexión a la base de datos";
+        }
+        StringBuilder result = new StringBuilder();
+        try (Statement stmt = conexion.createStatement()) {
+            boolean isQuery = sql.trim().toUpperCase().startsWith("SELECT");
+            if (isQuery) {
+                ResultSet rs = stmt.executeQuery(sql);
+                int columnCount = rs.getMetaData().getColumnCount();
+                while (rs.next()) {
+                    StringBuilder row = new StringBuilder();
+                    for (int i = 1; i <= columnCount; i++) {
+                        row.append(rs.getString(i)).append(" | ");
+                    }
+                    result.append(row).append("\n");
+                }
+                rs.close();
+                if (result.length() == 0) result.append("(sin resultados)\n");
+            } else {
+                int affected = stmt.executeUpdate(sql);
+                result.append("Filas afectadas: ").append(affected).append("\n");
+            }
+        } catch (SQLException e) {
+            return "Error SQL: " + e.getMessage();
+        }
+        return result.toString();
+    }
+
     public void close() {
         try {
             if (conexion != null) {
