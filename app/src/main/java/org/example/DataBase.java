@@ -83,6 +83,10 @@ public class DataBase {
         return result.toString();
     }
 
+    public static String sanitize(String s) {
+        return s.replace("'", "''").replace("\\", "\\\\");
+    }
+
     public void close() {
         try {
             if (conexion != null) {

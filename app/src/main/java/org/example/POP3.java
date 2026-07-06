@@ -5,8 +5,8 @@ import java.util.*;
 public class POP3 {
 
 	private SocketServer server;
-	private String usuario = "grupo05cc";
-	String contrasena = "grup005grup005*";
+	private String usuario = "grupo02cc";
+	String contrasena = "grup002grup002*";
 
 	public POP3() {
 		server = new SocketServer(110);
