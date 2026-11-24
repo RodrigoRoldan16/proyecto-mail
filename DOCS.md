@@ -275,6 +275,46 @@ Detalles de implementación:
   devuelve un aviso. Una BD falsa verifica que ningún comando llama a `update`
   ni a `DataBase.transaction`.
 
+## CU6 (solo lectura): pagos QR y comprobantes
+
+`Cu6Commands` cubre ocho comandos en cuatro categorías de ayuda:
+
+| Categoría | Comandos | Tablas |
+|---|---|---|
+| Ventas de farmacia | `LISVENTA`, `VERVENTA` | `pharmacy_sales`, `pharmacy_sale_items` |
+| Pagos QR | `LISPG`, `VERPG` | `payments`, `payment_methods`, `gateway_transactions` |
+| Comprobantes | `LISCMP`, `VERCOMP` | `receipts` |
+| Planes de pago | `LISPLANP`, `VERPLANP` | `payment_plans`, `payment_plan_installments` |
+
+Detalles de implementación:
+
+- Es solo lectura: únicamente `DataBase.query`. `trg_payments_apply` modifica
+  cuotas y planes cuando un pago se marca `pagado`, por lo que esta fase nunca
+  inserta ni actualiza `payments`. Una BD falsa verifica que no se llama a
+  `update` ni a `DataBase.transaction`.
+- `LISVENTA` y `LISCMP` filtran por `sold_at` e `issued_at` con
+  `ReportData.range` (máximo 366 días), usando `>= desde` y `< hasta+1`.
+  Ambos aceptan `*` o sin parámetros para ver todo.
+- `LISPG` acepta `LISPG["status","estado"]` con estados validados contra
+  `pendiente`, `pagado` y `anulado`, o un rango sobre `created_at` (para no
+  perder pagos pendientes, que tienen `paid_at` nulo).
+- `VERVENTA` suma los subtotales de `pharmacy_sale_items` con
+  `ReportData.sumColumn` y los compara con el subtotal de la cabecera.
+  `VERPLANP` suma `paid_amount` de las cuotas y lo compara con
+  `payment_plans.paid_amount`.
+- `VERPG` lista las transacciones de la pasarela con id, pasarela,
+  `transaction_id`, estado, monto y fecha. Ninguna consulta selecciona
+  `qr_payload`, `gateway_response`, `payment_methods.token`,
+  `gateway_transactions.request/response` ni `receipts.qr_data`.
+- `VERCOMP` es distinto de `VERCOM` (CU5): muestra el comprobante con la
+  referencia del pago y el número de venta cuando existen.
+- `LISPLANP` exige un `patient_id` positivo y comprueba que el paciente existe;
+  `VERPLANP` ordena las cuotas por `number` y avisa si supera `MAX_ROWS`.
+
+La fase de escritura de CU6 (`INSVENTA`, `ADDVENTA`, `CERRVENTA`, `INSPG`,
+`CONFPG`, `ANUPG`, `COMPROB`) y la generación/verificación del QR siguen
+pendientes; tampoco hay autorización por rol.
+
 ## CU7 (solo lectura): auditoría e indicadores
 
 `Cu7Commands` no escribe en la base: solo consulta `activity_log` y reutiliza

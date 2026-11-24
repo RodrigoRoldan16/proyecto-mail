@@ -273,6 +273,48 @@ Ejemplo:
 Asunto: ALERTAS["vencimiento","30"]
 ```
 
+### CU6 (solo lectura): pagos QR y comprobantes
+
+`Cu6Commands.java` implementa ocho comandos de consulta sobre `pharmacy_sales`,
+`pharmacy_sale_items`, `payments`, `payment_methods`, `receipts`, `gateway_transactions`,
+`payment_plans` y `payment_plan_installments`. No confirma pagos, no emite
+comprobantes ni abre transacciones: el trigger `trg_payments_apply` se encarga
+de aplicar los pagos a las cuotas. La fase de escritura y la generación de la
+imagen QR quedan pendientes.
+
+| Comando | Parámetros | Descripción |
+|---|---|---|
+| `LISVENTA` / `LISVENTA["*"]` | — | Ventas de farmacia |
+| `LISVENTA["desde","hasta"]` | 2 | Ventas por rango de fechas (máximo 366 días) |
+| `VERVENTA["id"]` | id | Venta con productos, lotes y subtotal recalculado |
+| `LISPG` / `LISPG["*"]` | — | Todos los pagos |
+| `LISPG["desde","hasta"]` | 2 | Pagos por fecha de registro |
+| `LISPG["status","pendiente"]` | 2 | Pagos por estado (`pendiente`, `pagado`, `anulado`) |
+| `VERPG["id"]` | id | Pago con sus transacciones de pasarela |
+| `LISCMP` / `LISCMP["*"]` | — | Comprobantes emitidos |
+| `LISCMP["desde","hasta"]` | 2 | Comprobantes por rango de fechas |
+| `VERCOMP["id"]` | id | Comprobante con su pago o venta asociada |
+| `LISPLANP["patient_id"]` | id | Planes de pago del paciente con su avance |
+| `VERPLANP["id"]` | id | Plan de pago con cuotas y total pagado |
+
+Reglas de privacidad: nunca se muestran `payment_methods.token`,
+`payments.qr_payload`, `payments.gateway_response`, `receipts.qr_data` ni
+`gateway_transactions.request/response`. Las transacciones de pasarela solo
+exponen id, pasarela, id de transacción, estado, monto y fecha.
+
+Reglas adicionales:
+
+- `VERVENTA` suma los subtotales de `pharmacy_sale_items` y los compara con el
+  subtotal de la cabecera; `VERPLANP` hace lo propio con `paid_amount`.
+- Los filtros van ligados, los id se validan como positivos y los estados salen
+  de listas blancas. Ningún comando escribe ni abre transacciones.
+
+Ejemplo:
+
+```text
+Asunto: VERPG["1"]
+```
+
 ### CU7 (solo lectura): auditoría e indicadores
 
 `Cu7Commands.java` consulta `activity_log` y reutiliza las agregaciones de
@@ -378,6 +420,7 @@ general.
 | `Cu3Commands.java` | CU3: citas, consultas y odontograma FDI |
 | `Cu4Commands.java` | CU4 (solo lectura): tratamientos, planes, historial y recetas |
 | `Cu5Commands.java` | CU5 (solo lectura): proveedores, catálogo, lotes, compras y stock |
+| `Cu6Commands.java` | CU6 (solo lectura): ventas, pagos QR, comprobantes y planes de pago |
 | `OdontogramaHtml.java` | Renderizador FDI del odontograma (arcadas, leyenda y detalle) |
 | `Cu7Commands.java` | CU7 (solo lectura): auditoría e indicadores |
 | `Cu8Commands.java` | CU8: reportes agregados y exportación CSV |
