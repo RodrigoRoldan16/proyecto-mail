@@ -55,21 +55,42 @@ pacientes, doctores, citas, consultas, odontograma, tratamientos, planes, receta
 
 ## Casos de uso implementados
 
-### CU1 (solo lectura): usuarios y pacientes
+### CU1: usuarios y pacientes
 
-`Cu1Commands.java` consulta `users`, `patients`, `roles` y `model_has_roles`.
-No escribe en la base: las altas, actualizaciones, bajas, BCrypt y la
-transacción de `INSPAC` quedan para la fase de escritura de CU1.
+`Cu1Commands.java` cubre la consulta y la escritura de `users`, `patients`,
+`roles` y `model_has_roles`. La autorización por rol sigue diferida; la única
+regla de rol aplicada es la protección del último `administrador`/`encargado`
+activo.
 
 | Comando | Parámetros | Descripción |
 |---|---|---|
 | `LISUSR` / `LISUSR["*"]` | — | Lista usuarios con sus roles y perfil de paciente/doctor |
 | `LISUSR["rol","paciente"]` | 2 | Filtra por rol (sin distinción de mayúsculas) |
 | `VERUSR["id"]` | 1 | Detalle del usuario; nunca incluye `password`, `remember_token` ni `two_factor_*` |
+| `INSUSR["name","email","phone","rol"]` | 4 | Crea usuario con contraseña BCrypt y asigna el rol |
+| `UPDUSR["id","campo","valor",...]` | id + pares | Actualiza `name`, `email`, `phone` o `active` |
+| `DELUSR["id"]` | id | Baja lógica (`active=false`) |
 | `BUSUSR["texto"]` | 1 | Busca por nombre, email o teléfono (mínimo 2 caracteres) |
 | `LISPAC` / `LISPAC["*"]` | — | Lista pacientes con su usuario asociado |
 | `LISPAC["doctor_id","3"]` | 2 | Pacientes con cita con ese doctor |
 | `VERPAC["id"]` | 1 | Detalle del paciente: código, datos de contacto, alergias y notas |
+| `INSPAC["first_name","last_name","ci","birth_date","gender","phone","email","allergies","medical_notes"]` | 9 | Crea usuario, rol `paciente` y ficha `PAC-####` en transacción |
+| `UPDPAC["id","campo","valor",...]` | id + pares | Actualiza `phone`, `email`, `address`, `allergies`, `medical_notes` o `active` |
+| `DELPAC["id"]` | id | Baja lógica del paciente y de su usuario |
+
+Reglas:
+
+- Email único en `users` y `patients`; CI único en `patients`. El email se
+  compara sin distinguir mayúsculas.
+- `INSUSR` e `INSPAC` generan una contraseña aleatoria, la guardan con BCrypt
+  y **no la incluyen en la respuesta**.
+- `INSPAC` deriva el nombre del usuario de `first_name + last_name`, normaliza
+  el género a `Femenino`/`Masculino`, valida `birth_date` ISO no futura y
+  genera el código con `MAX+1` dentro de la transacción.
+- `UPDPAC` sincroniza `email` y `active` con el usuario vinculado; `DELPAC`
+  desactiva ambos registros.
+- `DELUSR` rechaza dar de baja al último `administrador` o `encargado` activo.
+- Los campos de `UPD*` se validan contra listas blancas.
 
 Los roles se obtienen con `string_agg` sobre `model_has_roles`, usando el
 `model_type` `App\Models\User` como parámetro ligado. El campo `active` se
@@ -267,7 +288,7 @@ general.
 | Archivo | Responsabilidad |
 |---|---|
 | `App.java` | Arranque; aquí se registran los comandos del sistema |
-| `Cu1Commands.java` | CU1 (solo lectura): consulta de usuarios y pacientes |
+| `Cu1Commands.java` | CU1: consulta y escritura de usuarios y pacientes |
 | `Cu2Commands.java` | CU2: especialidades, doctores, horarios y agenda |
 | `Cu3Commands.java` | CU3: citas, consultas y odontograma FDI |
 | `OdontogramaHtml.java` | Renderizador FDI del odontograma (arcadas, leyenda y detalle) |
@@ -287,7 +308,8 @@ general.
 
 ## Instalación y ejecución
 
-Requiere JDK 21+ (el wrapper usa Gradle 9).
+Requiere JDK 21+ (el wrapper usa Gradle 9). Las dependencias (`postgresql`,
+`jbcrypt` y JUnit) se resuelven desde Maven Central.
 
 ```bash
 git clone <este-repositorio>

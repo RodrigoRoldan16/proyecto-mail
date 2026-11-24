@@ -92,10 +92,17 @@ Ejemplo:
 - El esquema de la clínica ya existe; no crear tablas de negocio duplicadas.
 - Plan completo de CU1–CU8: `docs/PLAN_IMPLEMENTACION_CASOS_USO.md`.
 
-## CU1 (solo lectura): usuarios y pacientes
+## CU1: usuarios y pacientes
 
-`Cu1Commands` consulta `users`, `patients`, `roles` y `model_has_roles` sin
-escribir. Cinco comandos: `LISUSR`, `VERUSR`, `BUSUSR`, `LISPAC` y `VERPAC`.
+`Cu1Commands` cubre once comandos sobre `users`, `patients`, `roles` y
+`model_has_roles`: cinco de solo lectura y seis de escritura.
+
+| Parte | Comandos |
+|---|---|
+| Lectura | `LISUSR`, `VERUSR`, `BUSUSR`, `LISPAC`, `VERPAC` |
+| Escritura | `INSUSR`, `UPDUSR`, `DELUSR`, `INSPAC`, `UPDPAC`, `DELPAC` |
+
+Lectura:
 
 - `LISUSR` acepta `LISUSR["*"]` o `LISUSR["rol","nombre"]`. El rol se compara
   con `lower(r.name) = lower(?)`; el `model_type` `App\Models\User` viaja como
@@ -109,10 +116,29 @@ escribir. Cinco comandos: `LISUSR`, `VERUSR`, `BUSUSR`, `LISPAC` y `VERPAC`.
 - `VERPAC` muestra el perfil completo del paciente y el nombre/email de su
   usuario (`LEFT JOIN users`). Un id inexistente responde con un aviso, no con
   un error de ejecución.
+- Los listados usan `LIMIT ?` con `MAX_ROWS + 1`; si se excede el límite se
+  devuelve un aviso en lugar de una tabla gigante.
 
-Los listados usan `LIMIT ?` con `MAX_ROWS + 1`; si se excede el límite se
-devuelve un aviso en lugar de una tabla gigante. La fase de escritura de CU1
-(altas, BCrypt, códigos `PAC-0001` y transacción) sigue pendiente.
+Escritura:
+
+- `INSUSR` valida email único y rol existente (`guard_name='web'`), crea el
+  usuario con `BCrypt.hashpw(UUID.randomUUID(), BCrypt.gensalt())` y asigna el
+  rol en `model_has_roles`. El hash nunca se devuelve al correo.
+- `UPDUSR` y `UPDPAC` reciben pares `campo, valor`; el nombre de columna se
+  compara con una lista blanca. El email se valida con una expresión simple y
+  se comprueba contra `users` y `patients` excluyendo el registro editado.
+- `DELUSR` hace baja lógica y consulta los roles del usuario. Si tiene
+  `administrador` o `encargado` y no queda otro activo con ese rol, rechaza la
+  operación. La comprobación de "no desactivarse a sí mismo" depende del
+  contexto de correo y sigue diferida hasta la fase de permisos.
+- `INSPAC` es atómico: calcula `PAC-####` con `MAX+1`, inserta `users`, el rol
+  `paciente` y `patients`, validando antes y dentro de la transacción que el
+  email y el CI no estén repetidos.
+- `UPDPAC` sincroniza `email` y `active` con el usuario vinculado; `DELPAC`
+  desactiva paciente y usuario en la misma transacción.
+- `booleanValue` acepta `true/false`, `sí/no` y `1/0`; `gender` normaliza
+  `Femenino`/`Masculino` (también `F`/`M`) y `birth_date` usa `YYYY-MM-DD` sin
+  fechas futuras.
 
 ## CU2: especialidades, doctores y horarios
 

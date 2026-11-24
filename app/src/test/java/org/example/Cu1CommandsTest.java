@@ -4,8 +4,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -123,8 +126,145 @@ class Cu1CommandsTest {
         }
     }
 
+    @Test
+    void validaComandosDeEscritura() {
+        WriteCu1Db db = new WriteCu1Db();
+        assertRechazado(db, "INSUSR[\"a\",\"b\",\"c\"]", "Uso: INSUSR");
+        assertRechazado(db, "INSUSR[\"a\",\"correo-mal\",\"\",\"paciente\"]", "email inválido");
+        assertRechazado(db, "UPDUSR[\"1\",\"campo\",\"x\"]", "Campo no permitido");
+        assertRechazado(db, "DELUSR[\"abc\"]", "id de usuario inválido");
+        assertRechazado(db,
+            "INSPAC[\"a\",\"b\",\"123\",\"2026-13-01\",\"Femenino\",\"\",\"p@e.com\",\"\",\"\"]",
+            "inválida");
+        assertRechazado(db,
+            "INSPAC[\"a\",\"b\",\"123\",\"1990-01-01\",\"X\",\"\",\"p@e.com\",\"\",\"\"]",
+            "género");
+        assertRechazado(db, "UPDPAC[\"1\",\"campo\",\"x\"]", "Campo no permitido");
+        assertRechazado(db, "DELPAC[\"0\"]", "id de paciente inválido");
+    }
+
+    @Test
+    void creaUsuarioConBcryptYRol() {
+        WriteCu1Db db = new WriteCu1Db();
+
+        String html = dispatcher.dispatch(
+            "INSUSR[\"Carlos Nuevo\",\"nuevo@clinica.test\",\"70000099\",\"doctor\"]", db
+        );
+
+        assertFalse(html.contains("Error de"), html);
+        assertTrue(html.contains("Usuario 7 creado con rol doctor"), html);
+        assertFalse(html.contains("$2"), "La respuesta filtró el hash");
+        String hash = String.valueOf(db.insertParams.get().get(2));
+        assertTrue(hash.matches("^\\$2[aby]\\$\\d{2}\\$.+"), "No es BCrypt: " + hash);
+        assertEquals(1, db.transacciones.get());
+        assertTrue(db.actualizaciones.get(0).contains("INSERT INTO model_has_roles"));
+    }
+
+    @Test
+    void rechazaEmailDuplicadoAlCrearUsuario() {
+        WriteCu1Db db = new WriteCu1Db();
+        db.emailUsuarioOcupado = true;
+
+        String html = dispatcher.dispatch(
+            "INSUSR[\"Carlos\",\"ocupado@clinica.test\",\"\",\"paciente\"]", db
+        );
+
+        assertTrue(html.contains("Ya existe un usuario con el email"), html);
+        assertTrue(db.actualizaciones.isEmpty());
+    }
+
+    @Test
+    void creaPacienteConCodigoYUsuarioEnTransaccion() {
+        WriteCu1Db db = new WriteCu1Db();
+
+        String html = dispatcher.dispatch(
+            "INSPAC[\"Ana\",\"Nueva\",\"99999998\",\"1995-06-15\",\"Femenino\"," +
+            "\"70000100\",\"anueva@clinica.test\",\"Penicilina\",\"Nota\"]", db
+        );
+
+        assertFalse(html.contains("Error de"), html);
+        assertTrue(html.contains("PAC-0004"), html);
+        assertTrue(html.contains("usuario 7"), html);
+        assertEquals(1, db.transacciones.get());
+        assertTrue(db.pacienteParams.get().contains("PAC-0004"),
+            "No ligó el código: " + db.pacienteParams.get());
+        assertTrue(db.pacienteParams.get().contains("Femenino"),
+            "No normalizó el género: " + db.pacienteParams.get());
+        assertTrue(String.valueOf(db.insertParams.get().get(2)).startsWith("$2"),
+            "El usuario del paciente no tiene BCrypt");
+    }
+
+    @Test
+    void actualizaUsuarioConCamposPermitidos() {
+        WriteCu1Db db = new WriteCu1Db();
+
+        String html = dispatcher.dispatch(
+            "UPDUSR[\"6\",\"name\",\"María Actualizada\",\"active\",\"false\"]", db
+        );
+
+        assertFalse(html.contains("Error de"), html);
+        assertTrue(db.actualizaciones.get(0).contains("UPDATE users SET"),
+            db.actualizaciones.get(0));
+        assertTrue(db.actualizaciones.get(0).contains("name = ?"),
+            db.actualizaciones.get(0));
+        assertTrue(db.actualizaciones.get(0).contains("active = ?"),
+            db.actualizaciones.get(0));
+    }
+
+    @Test
+    void protegeAlUltimoAdministradorActivo() {
+        WriteCu1Db db = new WriteCu1Db();
+        db.rolesDelUsuario = List.of(List.of("administrador"));
+        db.otrosActivosDelRol = 0;
+
+        String html = dispatcher.dispatch("DELUSR[\"1\"]", db);
+
+        assertTrue(html.contains("último administrador activo"), html);
+        assertTrue(db.actualizaciones.isEmpty(), "No debió desactivar al usuario");
+    }
+
+    @Test
+    void actualizaPacienteYSincronizaUsuario() {
+        WriteCu1Db db = new WriteCu1Db();
+
+        String html = dispatcher.dispatch(
+            "UPDPAC[\"4\",\"email\",\"sincronizado@clinica.test\",\"active\",\"false\"]", db
+        );
+
+        assertFalse(html.contains("Error de"), html);
+        assertEquals(1, db.transacciones.get());
+        assertTrue(db.actualizaciones.stream()
+            .anyMatch(sql -> sql.startsWith("UPDATE patients SET")), db.actualizaciones.toString());
+        assertTrue(db.actualizaciones.stream()
+            .anyMatch(sql -> sql.contains("UPDATE users SET email = ?")), db.actualizaciones.toString());
+        assertTrue(db.actualizaciones.stream()
+            .anyMatch(sql -> sql.contains("UPDATE users SET active = ?")), db.actualizaciones.toString());
+    }
+
+    @Test
+    void bajaPacienteDesactivaSuUsuario() {
+        WriteCu1Db db = new WriteCu1Db();
+
+        String html = dispatcher.dispatch("DELPAC[\"4\"]", db);
+
+        assertFalse(html.contains("Error de"), html);
+        assertEquals(1, db.transacciones.get());
+        assertTrue(db.actualizaciones.stream()
+            .anyMatch(sql -> sql.contains("UPDATE patients SET active = false")),
+            db.actualizaciones.toString());
+        assertTrue(db.actualizaciones.stream()
+            .anyMatch(sql -> sql.contains("UPDATE users SET active = false")),
+            db.actualizaciones.toString());
+    }
+
     private void assertRechazado(String subject, String expected) {
         String html = dispatcher.dispatch(subject, null);
+        assertTrue(html.contains("Error de validación"), subject);
+        assertTrue(html.contains(expected), subject + " → " + expected);
+    }
+
+    private void assertRechazado(DataBase db, String subject, String expected) {
+        String html = dispatcher.dispatch(subject, db);
         assertTrue(html.contains("Error de validación"), subject);
         assertTrue(html.contains(expected), subject + " → " + expected);
     }
@@ -194,5 +334,94 @@ class Cu1CommandsTest {
                 );
             }
         };
+    }
+
+    /** BD falsa para la fase de escritura de CU1. */
+    private static final class WriteCu1Db extends DataBase {
+
+        private final AtomicReference<String> sql = new AtomicReference<>();
+        private final AtomicReference<List<Object>> params = new AtomicReference<>();
+        private final AtomicReference<List<Object>> insertParams = new AtomicReference<>();
+        private final AtomicReference<List<Object>> pacienteParams = new AtomicReference<>();
+        private final List<String> actualizaciones = new ArrayList<>();
+        private final List<List<Object>> paramsActualizacion = new ArrayList<>();
+        private final AtomicInteger transacciones = new AtomicInteger();
+        private boolean emailUsuarioOcupado;
+        private List<List<String>> rolesDelUsuario = List.of(List.of("paciente"));
+        private long otrosActivosDelRol = 1;
+
+        private WriteCu1Db() {
+            super(Config.fromEnvironment());
+        }
+
+        @Override
+        public SqlResult query(String consulta, Object... valores) throws SQLException {
+            sql.set(consulta);
+            params.set(Arrays.asList(valores));
+            if (consulta.contains("FROM roles WHERE lower(name)")) {
+                return fila("id", "5");
+            }
+            if (consulta.contains("SELECT id FROM users WHERE lower(email)")) {
+                return emailUsuarioOcupado
+                    ? fila("id", "9")
+                    : new SqlResult(List.of("id"), List.of());
+            }
+            if (consulta.contains("SELECT id FROM patients WHERE lower(email)")) {
+                return new SqlResult(List.of("id"), List.of());
+            }
+            if (consulta.contains("SELECT id FROM patients WHERE ci = ?")) {
+                return new SqlResult(List.of("id"), List.of());
+            }
+            if (consulta.contains("MAX(NULLIF")) {
+                return fila("next", "4");
+            }
+            if (consulta.contains("INSERT INTO users")) {
+                insertParams.set(Arrays.asList(valores));
+                return fila("id", "7");
+            }
+            if (consulta.contains("INSERT INTO patients")) {
+                pacienteParams.set(Arrays.asList(valores));
+                return fila("id", "4");
+            }
+            if (consulta.contains("SELECT id::text, email FROM users WHERE id = ?")) {
+                return new SqlResult(
+                    List.of("id", "email"),
+                    List.of(List.of("6", "paciente@clinica.test"))
+                );
+            }
+            if (consulta.contains("SELECT id FROM patients WHERE user_id = ?")) {
+                return fila("id", "4");
+            }
+            if (consulta.contains("SELECT id::text, COALESCE(user_id::text")
+                && consulta.contains("FROM patients WHERE id = ?")) {
+                return new SqlResult(
+                    List.of("id", "user_id"), List.of(List.of("4", "6"))
+                );
+            }
+            if (consulta.contains("SELECT r.name FROM roles r")) {
+                return new SqlResult(List.of("name"), rolesDelUsuario);
+            }
+            if (consulta.contains("SELECT COUNT(*) FROM users u")) {
+                return fila("count", String.valueOf(otrosActivosDelRol));
+            }
+            throw new AssertionError("SQL inesperado: " + consulta);
+        }
+
+        @Override
+        public int update(String consulta, Object... valores) {
+            actualizaciones.add(consulta);
+            paramsActualizacion.add(Arrays.asList(valores));
+            return 1;
+        }
+
+        @Override
+        public <T> T transaction(SqlFunction<T> trabajo) throws SQLException {
+            transacciones.incrementAndGet();
+            return trabajo.apply();
+        }
+
+        private static SqlResult fila(String columna, String valor) {
+            return new SqlResult(List.of(columna), List.of(List.of(valor)));
+        }
     }
 }

@@ -21,7 +21,7 @@ public class App {
         // });
         // dispatcher.register("AYUDA", (command, db) -> dispatcher.helpBody());
 
-        // CU1 (solo lectura): consulta de usuarios y pacientes.
+        // CU1: consulta y escritura de usuarios y pacientes.
         Cu1Commands.register(dispatcher, config.maxRows);
 
         // CU3: citas, consultas y odontograma FDI.

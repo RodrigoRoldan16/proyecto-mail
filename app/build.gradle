@@ -11,6 +11,7 @@ dependencies {
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 
     implementation 'org.postgresql:postgresql:42.7.2'
+    implementation 'org.mindrot:jbcrypt:0.4'
 }
 
 java {

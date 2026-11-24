@@ -1,30 +1,44 @@
 package org.example;
 
+import java.sql.Date;
 import java.sql.SQLException;
+import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import org.mindrot.jbcrypt.BCrypt;
 
 /**
- * CU1 (fase de solo lectura): consulta de usuarios y pacientes.
+ * CU1: gestión de usuarios y pacientes.
  *
  * <p>Comandos registrados:</p>
  * <ul>
- *   <li>{@code LISUSR["*"]} y {@code LISUSR["rol","paciente"]}</li>
- *   <li>{@code VERUSR["id"]}</li>
- *   <li>{@code BUSUSR["texto"]}</li>
- *   <li>{@code LISPAC["*"]} y {@code LISPAC["doctor_id","3"]}</li>
- *   <li>{@code VERPAC["id"]}</li>
+ *   <li>Solo lectura: {@code LISUSR}, {@code VERUSR}, {@code BUSUSR},
+ *       {@code LISPAC}, {@code VERPAC}</li>
+ *   <li>Escritura: {@code INSUSR}, {@code UPDUSR}, {@code DELUSR},
+ *       {@code INSPAC}, {@code UPDPAC}, {@code DELPAC}</li>
  * </ul>
  *
- * <p>No escribe en la base. Los roles se leen de `model_has_roles`/`roles` y
- * los datos sensibles (`password`, `two_factor_*`, `remember_token`) nunca se
- * seleccionan. Las altas, actualizaciones y bajas quedan para la fase de
- * escritura de CU1, que necesitará BCrypt, códigos y una transacción.</p>
+ * <p>Las contraseñas se generan al azar y se guardan con BCrypt; nunca se
+ * incluyen en la respuesta. Los datos sensibles tampoco se seleccionan en las
+ * consultas de lectura. Las operaciones que abarcan varias tablas usan
+ * {@link DataBase#transaction} y todos los parámetros van ligados.</p>
  */
 public final class Cu1Commands {
 
     private static final String MODEL_TYPE = "App\\Models\\User";
+    private static final String GUARD_NAME = "web";
+    private static final Set<String> USER_FIELDS = Set.of(
+        "name", "email", "phone", "active"
+    );
+    private static final Set<String> PATIENT_FIELDS = Set.of(
+        "phone", "email", "address", "allergies", "medical_notes", "active"
+    );
+    private static final Set<String> GENDERS = Set.of("femenino", "masculino");
     private static int maxRows = 500;
 
     private Cu1Commands() {}
@@ -45,6 +59,16 @@ public final class Cu1Commands {
             .register("VERUSR", "Usuarios", "VERUSR[\"id\"]",
                 "Detalle de un usuario, sin contraseñas ni secretos.",
                 Cu1Commands::viewUser)
+            .register("INSUSR", "Usuarios",
+                "INSUSR[\"name\",\"email\",\"phone\",\"rol\"]",
+                "Crea un usuario con contraseña BCrypt y le asigna un rol.",
+                Cu1Commands::insertUser)
+            .register("UPDUSR", "Usuarios", "UPDUSR[\"id\",\"campo\",\"valor\",...]",
+                "Actualiza nombre, email, teléfono o estado de un usuario.",
+                Cu1Commands::updateUser)
+            .register("DELUSR", "Usuarios", "DELUSR[\"id\"]",
+                "Da de baja un usuario (active=false) protegiendo admin/encargado.",
+                Cu1Commands::deleteUser)
             .register("BUSUSR", "Usuarios", "BUSUSR[\"texto\"]",
                 "Busca usuarios por nombre, email o teléfono (mínimo 2 caracteres).",
                 Cu1Commands::searchUsers)
@@ -54,11 +78,22 @@ public final class Cu1Commands {
                 Cu1Commands::listPatients)
             .register("VERPAC", "Pacientes", "VERPAC[\"id\"]",
                 "Detalle de un paciente y su usuario asociado.",
-                Cu1Commands::viewPatient);
+                Cu1Commands::viewPatient)
+            .register("INSPAC", "Pacientes",
+                "INSPAC[\"first_name\",\"last_name\",\"ci\",\"birth_date\",\"gender\"," +
+                "\"phone\",\"email\",\"allergies\",\"medical_notes\"]",
+                "Crea usuario, rol paciente y ficha con código PAC-#### en transacción.",
+                Cu1Commands::insertPatient)
+            .register("UPDPAC", "Pacientes", "UPDPAC[\"id\",\"campo\",\"valor\",...]",
+                "Actualiza teléfono, email, dirección, alergias, notas o estado.",
+                Cu1Commands::updatePatient)
+            .register("DELPAC", "Pacientes", "DELPAC[\"id\"]",
+                "Da de baja al paciente y a su usuario asociado.",
+                Cu1Commands::deletePatient);
     }
 
     // ------------------------------------------------------------------
-    // Usuarios
+    // Usuarios: solo lectura
     // ------------------------------------------------------------------
 
     private static String listUsers(ParsedCommand command, DataBase db)
@@ -157,7 +192,119 @@ public final class Cu1Commands {
         "FROM users u";
 
     // ------------------------------------------------------------------
-    // Pacientes
+    // Usuarios: escritura
+    // ------------------------------------------------------------------
+
+    private static String insertUser(ParsedCommand command, DataBase db)
+        throws SQLException {
+        requireParams(command, 4, 4,
+            "INSUSR[\"name\",\"email\",\"phone\",\"rol\"]");
+        String name = required(param(command, 0), "El nombre", 255);
+        String email = email(param(command, 1), "El email", 255, false);
+        String phone = optional(param(command, 2), "El teléfono", 30);
+        String role = required(param(command, 3), "El rol", 255);
+
+        long roleId = requireRole(db, role);
+        checkEmailAvailable(db, email, 0, 0);
+
+        return db.transaction(() -> {
+            checkEmailAvailable(db, email, 0, 0);
+            String password = BCrypt.hashpw(
+                UUID.randomUUID().toString(), BCrypt.gensalt()
+            );
+            SqlResult inserted = db.query(
+                "INSERT INTO users (name, email, password, phone, active, " +
+                "created_at, updated_at) VALUES (?, ?, ?, ?, true, NOW(), NOW()) " +
+                "RETURNING id",
+                name, email, password, phone
+            );
+            long id = Long.parseLong(value(inserted, 0, 0));
+            db.update(
+                "INSERT INTO model_has_roles (role_id, model_type, model_id) " +
+                "VALUES (?, ?, ?)",
+                roleId, MODEL_TYPE, id
+            );
+            return HtmlBuilder.success("Usuario " + id + " creado con rol " + role)
+                + HtmlBuilder.info(
+                    "Contraseña generada y guardada con BCrypt; no se envía por correo."
+                );
+        });
+    }
+
+    private static String updateUser(ParsedCommand command, DataBase db)
+        throws SQLException {
+        requirePairs(command, "UPDUSR[\"id\",\"campo\",\"valor\",...]");
+        long id = positiveId(param(command, 0), "El id de usuario");
+        Map<String, String> changes = pairs(command, 1);
+        requireChanges(changes);
+        requireUser(db, id);
+
+        List<Object> values = new ArrayList<>();
+        StringBuilder sql = new StringBuilder("UPDATE users SET ");
+        for (Map.Entry<String, String> entry : changes.entrySet()) {
+            String field = entry.getKey();
+            if (!USER_FIELDS.contains(field)) {
+                throw new IllegalArgumentException("Campo no permitido: " + field);
+            }
+            if (sql.length() > "UPDATE users SET ".length()) sql.append(", ");
+            sql.append(field).append(" = ?");
+            if ("email".equals(field)) {
+                String email = email(entry.getValue(), "El email", 255, false);
+                checkEmailAvailable(db, email, id, patientIdForUser(db, id));
+                values.add(email);
+            } else {
+                values.add(userValue(field, entry.getValue()));
+            }
+        }
+        sql.append(", updated_at = NOW() WHERE id = ?");
+        values.add(id);
+        int affected = db.update(sql.toString(), values.toArray());
+        if (affected == 0) throw new IllegalArgumentException("No existe el usuario " + id);
+        return HtmlBuilder.success("Usuario " + id + " actualizado");
+    }
+
+    private static String deleteUser(ParsedCommand command, DataBase db)
+        throws SQLException {
+        requireOne(command, "DELUSR[\"id\"]", "El id de usuario");
+        long id = positiveId(command.params().get(0), "El id de usuario");
+        requireUser(db, id);
+
+        SqlResult roles = db.query(
+            "SELECT r.name FROM roles r " +
+            "JOIN model_has_roles m ON m.role_id = r.id " +
+            "WHERE m.model_type = ? AND m.model_id = ?",
+            MODEL_TYPE, id
+        );
+        for (List<String> row : roles.rows()) {
+            String role = value(row, 0).toLowerCase(Locale.ROOT);
+            if ("administrador".equals(role) || "encargado".equals(role)) {
+                SqlResult active = db.query(
+                    "SELECT COUNT(*) FROM users u " +
+                    "JOIN model_has_roles m ON m.model_id = u.id " +
+                    "JOIN roles r ON r.id = m.role_id " +
+                    "WHERE m.model_type = ? AND lower(r.name) = ? " +
+                    "AND u.active = true AND u.id <> ?",
+                    MODEL_TYPE, role, id
+                );
+                if (Long.parseLong(value(active, 0, 0)) == 0) {
+                    throw new IllegalArgumentException(
+                        "No se puede dar de baja al último " + role + " activo"
+                    );
+                }
+            }
+        }
+        int affected = db.update(
+            "UPDATE users SET active = false, updated_at = NOW() " +
+            "WHERE id = ? AND active = true", id
+        );
+        if (affected == 0) {
+            throw new IllegalArgumentException("El usuario " + id + " ya está inactivo");
+        }
+        return HtmlBuilder.success("Usuario " + id + " dado de baja");
+    }
+
+    // ------------------------------------------------------------------
+    // Pacientes: solo lectura
     // ------------------------------------------------------------------
 
     private static String listPatients(ParsedCommand command, DataBase db)
@@ -244,6 +391,141 @@ public final class Cu1Commands {
         "FROM patients p LEFT JOIN users u ON u.id = p.user_id";
 
     // ------------------------------------------------------------------
+    // Pacientes: escritura
+    // ------------------------------------------------------------------
+
+    private static String insertPatient(ParsedCommand command, DataBase db)
+        throws SQLException {
+        requireParams(command, 9, 9,
+            "INSPAC[\"first_name\",\"last_name\",\"ci\",\"birth_date\",\"gender\"," +
+            "\"phone\",\"email\",\"allergies\",\"medical_notes\"]");
+        String firstName = required(param(command, 0), "El nombre", 255);
+        String lastName = required(param(command, 1), "El apellido", 255);
+        String ci = optional(param(command, 2), "El CI", 20);
+        Date birthDate = date(param(command, 3), "La fecha de nacimiento");
+        String gender = gender(param(command, 4));
+        String phone = optional(param(command, 5), "El teléfono", 30);
+        String email = email(param(command, 6), "El email", 255, false);
+        String allergies = optional(param(command, 7), "Las alergias", 4000);
+        String notes = optional(param(command, 8), "Las notas médicas", 4000);
+
+        long roleId = requireRole(db, "paciente");
+        checkEmailAvailable(db, email, 0, 0);
+        if (ci != null) checkCiAvailable(db, ci, 0);
+
+        return db.transaction(() -> {
+            checkEmailAvailable(db, email, 0, 0);
+            if (ci != null) checkCiAvailable(db, ci, 0);
+            String code = nextPatientCode(db);
+            String password = BCrypt.hashpw(
+                UUID.randomUUID().toString(), BCrypt.gensalt()
+            );
+            SqlResult user = db.query(
+                "INSERT INTO users (name, email, password, phone, active, " +
+                "created_at, updated_at) VALUES (?, ?, ?, ?, true, NOW(), NOW()) " +
+                "RETURNING id",
+                firstName + " " + lastName, email, password, phone
+            );
+            long userId = Long.parseLong(value(user, 0, 0));
+            db.update(
+                "INSERT INTO model_has_roles (role_id, model_type, model_id) " +
+                "VALUES (?, ?, ?)",
+                roleId, MODEL_TYPE, userId
+            );
+            SqlResult patient = db.query(
+                "INSERT INTO patients (user_id, code, first_name, last_name, ci, " +
+                "birth_date, gender, phone, email, allergies, medical_notes, " +
+                "active, created_at, updated_at) " +
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, true, NOW(), NOW()) " +
+                "RETURNING id",
+                userId, code, firstName, lastName, ci, birthDate, gender,
+                phone, email, allergies, notes
+            );
+            String id = value(patient, 0, 0);
+            return HtmlBuilder.success("Paciente " + code + " creado con id " + id
+                + " y usuario " + userId)
+                + HtmlBuilder.info(
+                    "Contraseña generada y guardada con BCrypt; no se envía por correo."
+                );
+        });
+    }
+
+    private static String updatePatient(ParsedCommand command, DataBase db)
+        throws SQLException {
+        requirePairs(command, "UPDPAC[\"id\",\"campo\",\"valor\",...]");
+        long id = positiveId(param(command, 0), "El id de paciente");
+        Map<String, String> changes = pairs(command, 1);
+        requireChanges(changes);
+        SqlResult current = requirePatient(db, id);
+        String userId = value(current, 0, 1);
+        boolean hasUser = !userId.isEmpty();
+
+        List<Object> values = new ArrayList<>();
+        StringBuilder sql = new StringBuilder("UPDATE patients SET ");
+        for (Map.Entry<String, String> entry : changes.entrySet()) {
+            String field = entry.getKey();
+            if (!PATIENT_FIELDS.contains(field)) {
+                throw new IllegalArgumentException("Campo no permitido: " + field);
+            }
+            if (sql.length() > "UPDATE patients SET ".length()) sql.append(", ");
+            sql.append(field).append(" = ?");
+            if ("email".equals(field)) {
+                String email = email(entry.getValue(), "El email", 255, !hasUser);
+                if (!email.isEmpty()) {
+                    checkEmailAvailable(db, email,
+                        hasUser ? Long.parseLong(userId) : 0, id);
+                }
+                values.add(email.isEmpty() ? null : email);
+            } else if ("active".equals(field)) {
+                values.add(booleanValue(entry.getValue(), "El estado"));
+            } else {
+                values.add(optional(entry.getValue(), "El campo " + field, 4000));
+            }
+        }
+        sql.append(", updated_at = NOW() WHERE id = ?");
+        values.add(id);
+
+        return db.transaction(() -> {
+            int affected = db.update(sql.toString(), values.toArray());
+            if (affected == 0) {
+                throw new IllegalArgumentException("No existe el paciente " + id);
+            }
+            if (hasUser && changes.containsKey("email")) {
+                String email = email(changes.get("email"), "El email", 255, false);
+                db.update("UPDATE users SET email = ?, updated_at = NOW() WHERE id = ?",
+                    email, Long.parseLong(userId));
+            }
+            if (hasUser && changes.containsKey("active")) {
+                db.update("UPDATE users SET active = ?, updated_at = NOW() WHERE id = ?",
+                    booleanValue(changes.get("active"), "El estado"),
+                    Long.parseLong(userId));
+            }
+            return HtmlBuilder.success("Paciente " + id + " actualizado");
+        });
+    }
+
+    private static String deletePatient(ParsedCommand command, DataBase db)
+        throws SQLException {
+        requireOne(command, "DELPAC[\"id\"]", "El id de paciente");
+        long id = positiveId(command.params().get(0), "El id de paciente");
+        SqlResult current = requirePatient(db, id);
+        String userId = value(current, 0, 1);
+
+        return db.transaction(() -> {
+            db.update(
+                "UPDATE patients SET active = false, updated_at = NOW() WHERE id = ?", id
+            );
+            if (!userId.isEmpty()) {
+                db.update(
+                    "UPDATE users SET active = false, updated_at = NOW() WHERE id = ?",
+                    Long.parseLong(userId)
+                );
+            }
+            return HtmlBuilder.success("Paciente " + id + " dado de baja");
+        });
+    }
+
+    // ------------------------------------------------------------------
     // Utilidades
     // ------------------------------------------------------------------
 
@@ -256,6 +538,41 @@ public final class Cu1Commands {
         }
     }
 
+    private static void requireParams(
+        ParsedCommand command, int min, int max, String usage
+    ) {
+        if (command.paramCount() < min || command.paramCount() > max) {
+            throw new IllegalArgumentException("Uso: " + usage);
+        }
+    }
+
+    private static void requirePairs(ParsedCommand command, String usage) {
+        if (command.paramCount() < 3 || (command.paramCount() - 1) % 2 != 0) {
+            throw new IllegalArgumentException("Uso: " + usage);
+        }
+    }
+
+    private static Map<String, String> pairs(ParsedCommand command, int start) {
+        Map<String, String> map = new LinkedHashMap<>();
+        for (int i = start; i + 1 < command.paramCount(); i += 2) {
+            map.put(
+                command.params().get(i).trim().toLowerCase(Locale.ROOT),
+                command.params().get(i + 1)
+            );
+        }
+        return map;
+    }
+
+    private static void requireChanges(Map<String, String> changes) {
+        if (changes.isEmpty()) {
+            throw new IllegalArgumentException("Indica al menos un campo a actualizar");
+        }
+    }
+
+    private static String param(ParsedCommand command, int index) {
+        return index < command.paramCount() ? command.params().get(index) : null;
+    }
+
     private static long positiveId(String value, String label) {
         try {
             long id = Long.parseLong(value == null ? "" : value.trim());
@@ -266,8 +583,151 @@ public final class Cu1Commands {
         }
     }
 
+    private static String required(String value, String label, int maxLength) {
+        String text = optional(value, label, maxLength);
+        if (text == null) throw new IllegalArgumentException(label + " es obligatorio");
+        return text;
+    }
+
+    private static String optional(String value, String label, int maxLength) {
+        if (value == null || value.trim().isEmpty()) return null;
+        String text = value.trim();
+        if (text.length() > maxLength) {
+            throw new IllegalArgumentException(
+                label + " supera " + maxLength + " caracteres"
+            );
+        }
+        return text;
+    }
+
+    private static String email(String value, String label, int maxLength, boolean allowEmpty) {
+        String text = optional(value, label, maxLength);
+        if (text == null) {
+            if (allowEmpty) return "";
+            throw new IllegalArgumentException(label + " es obligatorio");
+        }
+        if (!text.matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")) {
+            throw new IllegalArgumentException(label + " inválido: " + value);
+        }
+        return text;
+    }
+
+    private static Date date(String value, String label) {
+        if (value == null || value.trim().isEmpty()) return null;
+        LocalDate day = ReportData.date(value, label);
+        if (day.isAfter(LocalDate.now())) {
+            throw new IllegalArgumentException(label + " no puede ser futura: " + value);
+        }
+        return Date.valueOf(day);
+    }
+
+    private static String gender(String value) {
+        String text = value == null ? "" : value.trim();
+        if (text.isEmpty()) return null;
+        String normalized = text.toLowerCase(Locale.ROOT);
+        if ("f".equals(normalized)) return "Femenino";
+        if ("m".equals(normalized)) return "Masculino";
+        if (!GENDERS.contains(normalized)) {
+            throw new IllegalArgumentException(
+                "El género debe ser Femenino o Masculino: " + value
+            );
+        }
+        return normalized.equals("femenino") ? "Femenino" : "Masculino";
+    }
+
+    private static boolean booleanValue(String value, String label) {
+        String text = value == null ? "" : value.trim().toLowerCase(Locale.ROOT);
+        return switch (text) {
+            case "true", "sí", "si", "1" -> true;
+            case "false", "no", "0" -> false;
+            default -> throw new IllegalArgumentException(
+                label + " debe ser true/false, sí/no o 1/0: " + value
+            );
+        };
+    }
+
+    private static Object userValue(String field, String value) {
+        return switch (field) {
+            case "name" -> required(value, "El nombre", 255);
+            case "phone" -> optional(value, "El teléfono", 30);
+            case "active" -> booleanValue(value, "El estado");
+            default -> throw new IllegalArgumentException("Campo no permitido: " + field);
+        };
+    }
+
+    private static long requireRole(DataBase db, String role) throws SQLException {
+        SqlResult row = db.query(
+            "SELECT id FROM roles WHERE lower(name) = lower(?) AND guard_name = ?",
+            role, GUARD_NAME
+        );
+        if (row.isEmpty()) {
+            throw new IllegalArgumentException("No existe el rol " + role);
+        }
+        return Long.parseLong(value(row, 0, 0));
+    }
+
+    private static SqlResult requireUser(DataBase db, long id) throws SQLException {
+        SqlResult row = db.query(
+            "SELECT id::text, email FROM users WHERE id = ?", id
+        );
+        if (row.isEmpty()) throw new IllegalArgumentException("No existe el usuario " + id);
+        return row;
+    }
+
+    private static long patientIdForUser(DataBase db, long userId) throws SQLException {
+        SqlResult row = db.query("SELECT id FROM patients WHERE user_id = ?", userId);
+        return row.isEmpty() ? 0 : Long.parseLong(value(row, 0, 0));
+    }
+
+    private static SqlResult requirePatient(DataBase db, long id) throws SQLException {
+        SqlResult row = db.query(
+            "SELECT id::text, COALESCE(user_id::text,'') FROM patients WHERE id = ?", id
+        );
+        if (row.isEmpty()) throw new IllegalArgumentException("No existe el paciente " + id);
+        return row;
+    }
+
+    private static void checkEmailAvailable(
+        DataBase db, String email, long excludeUserId, long excludePatientId
+    ) throws SQLException {
+        if (email == null || email.isEmpty()) return;
+        if (!db.query(
+            "SELECT id FROM users WHERE lower(email) = lower(?) AND id <> ?",
+            email, excludeUserId
+        ).isEmpty()) {
+            throw new IllegalArgumentException("Ya existe un usuario con el email " + email);
+        }
+        if (!db.query(
+            "SELECT id FROM patients WHERE lower(email) = lower(?) AND id <> ?",
+            email, excludePatientId
+        ).isEmpty()) {
+            throw new IllegalArgumentException("Ya existe un paciente con el email " + email);
+        }
+    }
+
+    private static void checkCiAvailable(DataBase db, String ci, long excludeId)
+        throws SQLException {
+        if (!db.query(
+            "SELECT id FROM patients WHERE ci = ? AND id <> ?", ci, excludeId
+        ).isEmpty()) {
+            throw new IllegalArgumentException("Ya existe un paciente con el CI " + ci);
+        }
+    }
+
+    private static String nextPatientCode(DataBase db) throws SQLException {
+        SqlResult row = db.query(
+            "SELECT COALESCE(MAX(NULLIF(regexp_replace(code,'[^0-9]','','g'),'')::int),0) + 1 " +
+            "FROM patients"
+        );
+        return String.format(Locale.ROOT, "PAC-%04d", Integer.parseInt(value(row, 0, 0)));
+    }
+
     private static String value(SqlResult result, int row, int column) {
         return ReportData.cell(result, row, column);
+    }
+
+    private static String value(List<String> row, int column) {
+        return column < row.size() && row.get(column) != null ? row.get(column).trim() : "";
     }
 
     private static String limitedTable(SqlResult result, String label) {
