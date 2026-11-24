@@ -85,5 +85,5 @@ Ejemplo:
 
 ## Notas
 
-- `DELETE_AFTER_PROCESSING=false` conserva los correos durante las pruebas.
+- Cada mensaje se marca para borrado (`DELE`) en cuanto se lee, aunque falle el envío de la respuesta.
 - `--once` permite sustituir el bucle interno por una tarea programada (`cron`).

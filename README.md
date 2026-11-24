@@ -84,7 +84,7 @@ set -a; source .env; set +a
 
 Variables principales: `MAIL_HOST`, `MAIL_POP3_PORT`, `MAIL_SMTP_PORT`, `MAIL_USER`,
 `MAIL_PASSWORD`, `MAIL_FROM`, `DB_URL`, `DB_USER`, `DB_PASSWORD`, `POLL_INTERVAL_MS`,
-`DELETE_AFTER_PROCESSING`, `APP_NAME`. Ver `.env.example`.
+`APP_NAME`. Ver `.env.example`.
 
 Desarrollo local: PostgreSQL en Docker con usuario `postgres` y base `laravel`; el
 `.env` local define `DB_URL=jdbc:postgresql://localhost:5432/laravel` y la contraseña

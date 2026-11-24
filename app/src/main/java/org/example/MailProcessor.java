@@ -78,11 +78,19 @@ public class MailProcessor {
         String raw = pop.getMessageContent(id);
         if (raw == null) return;
 
+        // El mensaje ya se leyó: se marca para borrar de inmediato,
+        // aunque el envío de la respuesta falle.
+        try {
+            pop.deleteMessage(id);
+            Log.analyzer("Mensaje " + id + " marcado para borrado tras su lectura");
+        } catch (IOException e) {
+            Log.error("No se pudo marcar para borrar el mensaje " + id, e);
+        }
+
         String from = header(raw, "From:");
         String subject = header(raw, "Subject:");
         if (from == null || subject == null) {
             Log.error("Mensaje " + id + " sin From o Subject; se omite");
-            deleteIfConfigured(pop, id);
             return;
         }
 
@@ -98,16 +106,6 @@ public class MailProcessor {
 
         SMTPSend smtp = new SMTPSend(config);
         smtp.send(config.fromAddress, extractAddress(from), "RE: " + subject, response);
-        deleteIfConfigured(pop, id);
-    }
-
-    private void deleteIfConfigured(POP3 pop, int id) {
-        if (!config.deleteAfterProcessing) return;
-        try {
-            pop.deleteMessage(id);
-        } catch (IOException e) {
-            Log.error("No se pudo borrar el mensaje " + id, e);
-        }
     }
 
     /** Extrae un cabecar (con plegado RFC 5322) y decodifica RFC 2047. */

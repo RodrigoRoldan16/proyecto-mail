@@ -20,7 +20,6 @@ public final class Config {
     public final String dbUser;
     public final String dbPassword;
     public final long pollIntervalMillis;
-    public final boolean deleteAfterProcessing;
 
     private Config(
         String appName,
@@ -33,8 +32,7 @@ public final class Config {
         String dbUrl,
         String dbUser,
         String dbPassword,
-        long pollIntervalMillis,
-        boolean deleteAfterProcessing
+        long pollIntervalMillis
     ) {
         this.appName = appName;
         this.mailHost = mailHost;
@@ -47,7 +45,6 @@ public final class Config {
         this.dbUser = dbUser;
         this.dbPassword = dbPassword;
         this.pollIntervalMillis = pollIntervalMillis;
-        this.deleteAfterProcessing = deleteAfterProcessing;
     }
 
     public static Config fromEnvironment() {
@@ -62,8 +59,7 @@ public final class Config {
             get("DB_URL", "jdbc:postgresql://localhost:5432/laravel"),
             get("DB_USER", "postgres"),
             get("DB_PASSWORD", "CAMBIAR"),
-            getLong("POLL_INTERVAL_MS", 15_000L),
-            getBool("DELETE_AFTER_PROCESSING", true)
+            getLong("POLL_INTERVAL_MS", 15_000L)
         );
     }
 
@@ -91,10 +87,4 @@ public final class Config {
         }
     }
 
-    private static boolean getBool(String key, boolean fallback) {
-        String value = get(key, Boolean.toString(fallback));
-        if (value.equalsIgnoreCase("true") || value.equals("1")) return true;
-        if (value.equalsIgnoreCase("false") || value.equals("0")) return false;
-        throw new IllegalArgumentException(key + " debe ser true o false");
-    }
 }
