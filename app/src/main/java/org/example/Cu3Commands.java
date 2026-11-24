@@ -498,8 +498,8 @@ public final class Cu3Commands {
         throws SQLException {
         SqlResult entries = db.query(
             "SELECT tooth::text, COALESCE(surface,''), condition, COALESCE(notes,'') " +
-            "FROM odontogram_entries WHERE consultation_id = ? ORDER BY tooth, surface, id",
-            consultationId
+            "FROM odontogram_entries WHERE consultation_id = ? " +
+            "ORDER BY tooth, surface, id LIMIT ?", consultationId, maxRows + 1
         );
         if (entries.rows().size() > maxRows) {
             return HtmlBuilder.info(

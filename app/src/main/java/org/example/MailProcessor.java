@@ -37,14 +37,14 @@ public class MailProcessor {
                 runOnce();
                 Thread.sleep(config.pollIntervalMillis);
             } catch (InterruptedException e) {
-                Thread.currentThread().isInterrupted();
+                Thread.currentThread().interrupt();
                 break;
             } catch (Exception e) {
                 Log.error("Error en el ciclo de procesamiento", e);
                 try {
                     Thread.sleep(config.pollIntervalMillis);
                 } catch (InterruptedException interrupted) {
-                    Thread.currentThread().isInterrupted();
+                    Thread.currentThread().interrupt();
                     break;
                 }
             }
@@ -94,17 +94,17 @@ public class MailProcessor {
             return;
         }
 
-        Log.analyzer(
+        Log.analyzer(Log.redact(
             "Llamada al analizador de mensajes [mensaje " + id + "] " +
             "from=" + extractAddress(from) + " | asunto=" + subject
-        );
+        ));
         CommandDispatcher.CommandResult result = dispatcher.dispatchWithResult(subject, db);
         String response = result.html();
-        Log.analyzer(
+        Log.analyzer(Log.redact(
             "Respuesta del analizador [mensaje " + id + "] para " +
             extractAddress(from) + " (" + response.length() + " caracteres, " +
             result.attachments().size() + " adjunto(s))"
-        );
+        ));
 
         SMTPSend smtp = new SMTPSend(config);
         String recipient = extractAddress(from);

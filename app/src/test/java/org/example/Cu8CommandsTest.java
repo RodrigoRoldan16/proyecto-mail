@@ -49,7 +49,7 @@ class Cu8CommandsTest {
         SMTPSend.Attachment attachment = result.attachments().get(0);
         assertEquals("reporte_ingresos_2026-11-01_2026-11-30.csv", attachment.filename());
         String csv = new String(attachment.data(), StandardCharsets.UTF_8);
-        assertTrue(csv.startsWith("dia;tipo;pagos;total\r\n"), csv);
+        assertTrue(csv.startsWith("\uFEFFdia;tipo;pagos;total\r\n"), csv);
         assertTrue(csv.contains("2026-11-20;cuota;3;1700.00"), csv);
         assertTrue(result.html().contains("Vista previa"));
     }

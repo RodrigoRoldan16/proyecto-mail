@@ -173,4 +173,17 @@ final class ReportData {
         }
         return sum;
     }
+
+    /** Patrón ILIKE con comodines del usuario escapados (ESCAPE '\'). */
+    static String likePattern(String text) {
+        String safe = text == null ? "" : text;
+        return "%" + safe.replace("\\", "\\\\").replace("%", "\\%")
+            .replace("_", "\\_") + "%";
+    }
+
+    /** Recorta un resultado consultado con LIMIT maxRows+1 a maxRows filas. */
+    static SqlResult limit(SqlResult result, int maxRows) {
+        if (result == null || result.rows().size() <= maxRows) return result;
+        return new SqlResult(result.columns(), result.rows().subList(0, maxRows));
+    }
 }

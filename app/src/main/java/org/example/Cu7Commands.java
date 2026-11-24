@@ -5,7 +5,6 @@ import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.regex.Pattern;
 
 /**
  * CU7 (fase de solo lectura): auditoría consultable e indicadores.
@@ -26,10 +25,6 @@ import java.util.regex.Pattern;
 public final class Cu7Commands {
 
     private static final ZoneId REPORT_ZONE = ZoneId.of("America/La_Paz");
-    private static final Pattern SENSITIVE = Pattern.compile(
-        "\"(password|password_confirmation|token|secret|two_factor_secret|" +
-        "two_factor_recovery_codes|qr_payload)\"\\s*:\\s*\"[^\"]*\""
-    );
     private static int maxRows = 500;
 
     private Cu7Commands() {}
@@ -103,7 +98,7 @@ public final class Cu7Commands {
         return HtmlBuilder.info(
             "Auditoría registrada entre " + range.label() +
             (byUser ? " | usuario " + command.params().get(0).trim() : "")
-        ) + limitedTable(rows, "auditoría");
+        ) + limitedTable(masked(rows, 3), "auditoría");
     }
 
     private static String viewAudit(ParsedCommand command, DataBase db)
@@ -137,7 +132,7 @@ public final class Cu7Commands {
                     "Tipo de usuario", "Sujeto", "Sujeto ID", "Propiedades", "Cambios"),
             List.of(
                 value(row, 0, 0), value(row, 0, 1), value(row, 0, 2),
-                value(row, 0, 3), value(row, 0, 4), value(row, 0, 5),
+                value(row, 0, 3), mask(value(row, 0, 4)), value(row, 0, 5),
                 value(row, 0, 6), value(row, 0, 7), value(row, 0, 8),
                 mask(value(row, 0, 9)), mask(value(row, 0, 10))
             )
@@ -257,9 +252,21 @@ public final class Cu7Commands {
         return ReportData.cell(result, row, column);
     }
 
+    /** Devuelve el resultado con una columna enmascarada. */
+    private static SqlResult masked(SqlResult result, int column) {
+        List<List<String>> rows = new ArrayList<>();
+        for (List<String> row : result.rows()) {
+            List<String> copy = new ArrayList<>(row);
+            if (column < copy.size()) copy.set(column, mask(copy.get(column)));
+            rows.add(copy);
+        }
+        return new SqlResult(result.columns(), rows);
+    }
+
+    /** Enmascara secretos en JSON y datos personales en texto plano. */
     private static String mask(String value) {
         if (value == null || value.isEmpty()) return "";
-        return SENSITIVE.matcher(value).replaceAll("\"$1\":\"***\"");
+        return Redaction.basic(Redaction.json(value));
     }
 
     private static long positiveId(String value, String label) {

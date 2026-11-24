@@ -21,9 +21,15 @@ public class DataBase {
     private Connection connection;
 
     public DataBase(Config config) {
+        this(config, null);
+    }
+
+    /** Constructor de paquete para pruebas con una conexión controlada. */
+    DataBase(Config config, Connection connection) {
         this.url = config.dbUrl;
         this.user = config.dbUser;
         this.password = config.dbPassword;
+        this.connection = connection;
     }
 
     public void connect() throws SQLException {
@@ -79,23 +85,37 @@ public class DataBase {
     }
 
     /**
-     * Ejecuta {@code work} en una transacción: confirma al terminar y revierte
-     * ante cualquier SQLException o RuntimeException. Restaura el modo
-     * autoCommit posterior.
+     * Ejecuta {@code work} en una transacción sobre la misma conexión: confirma
+     * siempre al terminar, incluso si la conexión llegó con {@code autoCommit=false},
+     * y revierte ante SQLException, RuntimeException o Error. Restaura el modo
+     * autoCommit original sin enmascarar el error que originó el rollback.
      */
     public <T> T transaction(SqlFunction<T> work) throws SQLException {
         ensureConnected();
         boolean autoCommit = connection.getAutoCommit();
         if (autoCommit) connection.setAutoCommit(false);
+        Throwable failure = null;
         try {
             T result = work.apply();
-            if (autoCommit) connection.commit();
+            connection.commit();
             return result;
-        } catch (SQLException | RuntimeException e) {
-            if (autoCommit) connection.rollback();
+        } catch (SQLException | RuntimeException | Error e) {
+            failure = e;
+            try {
+                connection.rollback();
+            } catch (SQLException rollbackError) {
+                e.addSuppressed(rollbackError);
+            }
             throw e;
         } finally {
-            if (autoCommit) connection.setAutoCommit(true);
+            if (autoCommit) {
+                try {
+                    connection.setAutoCommit(true);
+                } catch (SQLException restoreError) {
+                    if (failure == null) throw restoreError;
+                    failure.addSuppressed(restoreError);
+                }
+            }
         }
     }
 

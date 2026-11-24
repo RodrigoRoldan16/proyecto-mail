@@ -167,10 +167,11 @@ public final class Cu1Commands {
                 "El texto a buscar debe tener al menos 2 caracteres"
             );
         }
-        String like = "%" + text + "%";
+        String like = ReportData.likePattern(text);
         SqlResult rows = db.query(
-            USER_SELECT + " WHERE u.name ILIKE ? OR u.email ILIKE ? "
-            + "OR COALESCE(u.phone,'') ILIKE ? ORDER BY u.id LIMIT ?",
+            USER_SELECT + " WHERE u.name ILIKE ? ESCAPE '\\' "
+            + "OR u.email ILIKE ? ESCAPE '\\' "
+            + "OR COALESCE(u.phone,'') ILIKE ? ESCAPE '\\' ORDER BY u.id LIMIT ?",
             MODEL_TYPE, like, like, like, maxRows + 1
         );
         return HtmlBuilder.info("Usuarios que coinciden con \"" + text + "\"")
@@ -238,6 +239,9 @@ public final class Cu1Commands {
         Map<String, String> changes = pairs(command, 1);
         requireChanges(changes);
         requireUser(db, id);
+        if (wantsDeactivation(changes)) {
+            ensureDeactivationAllowed(db, id);
+        }
 
         List<Object> values = new ArrayList<>();
         StringBuilder sql = new StringBuilder("UPDATE users SET ");
@@ -268,31 +272,8 @@ public final class Cu1Commands {
         requireOne(command, "DELUSR[\"id\"]", "El id de usuario");
         long id = positiveId(command.params().get(0), "El id de usuario");
         requireUser(db, id);
+        ensureDeactivationAllowed(db, id);
 
-        SqlResult roles = db.query(
-            "SELECT r.name FROM roles r " +
-            "JOIN model_has_roles m ON m.role_id = r.id " +
-            "WHERE m.model_type = ? AND m.model_id = ?",
-            MODEL_TYPE, id
-        );
-        for (List<String> row : roles.rows()) {
-            String role = value(row, 0).toLowerCase(Locale.ROOT);
-            if ("administrador".equals(role) || "encargado".equals(role)) {
-                SqlResult active = db.query(
-                    "SELECT COUNT(*) FROM users u " +
-                    "JOIN model_has_roles m ON m.model_id = u.id " +
-                    "JOIN roles r ON r.id = m.role_id " +
-                    "WHERE m.model_type = ? AND lower(r.name) = ? " +
-                    "AND u.active = true AND u.id <> ?",
-                    MODEL_TYPE, role, id
-                );
-                if (Long.parseLong(value(active, 0, 0)) == 0) {
-                    throw new IllegalArgumentException(
-                        "No se puede dar de baja al último " + role + " activo"
-                    );
-                }
-            }
-        }
         int affected = db.update(
             "UPDATE users SET active = false, updated_at = NOW() " +
             "WHERE id = ? AND active = true", id
@@ -486,6 +467,9 @@ public final class Cu1Commands {
         values.add(id);
 
         return db.transaction(() -> {
+            if (hasUser && wantsDeactivation(changes)) {
+                ensureDeactivationAllowed(db, Long.parseLong(userId));
+            }
             int affected = db.update(sql.toString(), values.toArray());
             if (affected == 0) {
                 throw new IllegalArgumentException("No existe el paciente " + id);
@@ -512,6 +496,9 @@ public final class Cu1Commands {
         String userId = value(current, 0, 1);
 
         return db.transaction(() -> {
+            if (!userId.isEmpty()) {
+                ensureDeactivationAllowed(db, Long.parseLong(userId));
+            }
             db.update(
                 "UPDATE patients SET active = false, updated_at = NOW() WHERE id = ?", id
             );
@@ -653,6 +640,50 @@ public final class Cu1Commands {
             case "active" -> booleanValue(value, "El estado");
             default -> throw new IllegalArgumentException("Campo no permitido: " + field);
         };
+    }
+
+    /** Indica si el cambio solicita dejar inactivo al usuario/paciente. */
+    private static boolean wantsDeactivation(Map<String, String> changes) {
+        return changes.containsKey("active")
+            && !booleanValue(changes.get("active"), "El estado");
+    }
+
+    /**
+     * Impide desactivar al último usuario activo con rol administrador o
+     * encargado. Se usa en todas las vías de baja lógica, no solo en DELUSR.
+     */
+    private static void ensureDeactivationAllowed(DataBase db, long userId)
+        throws SQLException {
+        SqlResult current = db.query(
+            "SELECT active::text FROM users WHERE id = ?", userId
+        );
+        if (current.isEmpty() || !"true".equalsIgnoreCase(value(current, 0, 0))) {
+            return;
+        }
+        SqlResult roles = db.query(
+            "SELECT r.name FROM roles r " +
+            "JOIN model_has_roles m ON m.role_id = r.id " +
+            "WHERE m.model_type = ? AND m.model_id = ?",
+            MODEL_TYPE, userId
+        );
+        for (List<String> row : roles.rows()) {
+            String role = value(row, 0).toLowerCase(Locale.ROOT);
+            if ("administrador".equals(role) || "encargado".equals(role)) {
+                SqlResult active = db.query(
+                    "SELECT COUNT(*) FROM users u " +
+                    "JOIN model_has_roles m ON m.model_id = u.id " +
+                    "JOIN roles r ON r.id = m.role_id " +
+                    "WHERE m.model_type = ? AND lower(r.name) = ? " +
+                    "AND u.active = true AND u.id <> ?",
+                    MODEL_TYPE, role, userId
+                );
+                if (Long.parseLong(value(active, 0, 0)) == 0) {
+                    throw new IllegalArgumentException(
+                        "No se puede dar de baja al último " + role + " activo"
+                    );
+                }
+            }
+        }
     }
 
     private static long requireRole(DataBase db, String role) throws SQLException {

@@ -260,7 +260,7 @@ public final class Cu5Commands {
         if (row.isEmpty()) {
             return HtmlBuilder.info("No existe la compra " + id);
         }
-        SqlResult items = db.query(
+        SqlResult allItems = db.query(
             "SELECT pi.id::text AS id, COALESCE(pi.lot_number,'') AS lote, " +
             "COALESCE(p.sku,'') AS sku, COALESCE(p.name,'') AS producto, " +
             "pi.quantity::text AS cantidad, " +
@@ -269,6 +269,7 @@ public final class Cu5Commands {
             "FROM purchase_items pi JOIN products p ON p.id = pi.product_id " +
             "WHERE pi.purchase_id = ? ORDER BY pi.id LIMIT ?", id, maxRows + 1
         );
+        SqlResult items = ReportData.limit(allItems, maxRows);
         BigDecimal calculated = ReportData.sumColumn(items, 6);
         return HtmlBuilder.detailTable(
             "Compra " + cell(row, 0, 1) + " — " + cell(row, 0, 3),
@@ -280,7 +281,8 @@ public final class Cu5Commands {
         ) + HtmlBuilder.info("Ítems: " + items.rows().size()
             + " | subtotal calculado: " + String.format(Locale.ROOT, "%.2f", calculated)
             + " | total registrado: " + cell(row, 0, 7))
-            + "<h3>Ítems de la compra</h3>\n" + HtmlBuilder.table(items);
+            + "<h3>Ítems de la compra</h3>\n"
+            + Tables.limited(allItems, maxRows, "ítems");
     }
 
     private static final String PURCHASE_SELECT =

@@ -46,6 +46,9 @@ class Cu7CommandsTest {
         assertFalse(html.contains("Error de"), html);
         assertTrue(html.contains("***"), "No enmascaró la contraseña");
         assertFalse(html.contains("secreto123"), "Filtró la contraseña");
+        assertFalse(html.contains("12345"), "Filtró un token numérico");
+        assertFalse(html.contains("abc123"), "Filtró el token de la descripción");
+        assertFalse(html.contains("juan@example.com"), "Filtró el correo");
         assertTrue(html.contains("pagado"), "Perdió los datos no sensibles");
     }
 
@@ -90,8 +93,10 @@ class Cu7CommandsTest {
                                     "usuario", "tipo_usuario", "sujeto", "sujeto_id",
                                     "propiedades", "cambios"),
                             List.of(List.of("7", "2026-11-20 19:38", "clinica", "registro",
-                                "Cita creada", "Admin", "App\\Models\\User", "Appointment",
-                                "3", "{\"password\":\"secreto123\",\"status\":\"pagado\"}",
+                                "Cita creada para juan@example.com {\"token\":\"abc123\"}",
+                                "Admin", "App\\Models\\User", "Appointment",
+                                "3", "{\"password\":\"secreto123\",\"token\":12345," +
+                                    "\"secret\":null,\"status\":\"pagado\"}",
                                 "{}"))
                         );
                     }

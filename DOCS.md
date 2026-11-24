@@ -109,8 +109,9 @@ Lectura:
   parámetro ligado, no concatenado.
 - `VERUSR` selecciona explícitamente las columnas visibles; `password`,
   `remember_token` y `two_factor_*` nunca entran en el `SELECT`.
-- `BUSUSR` usa `ILIKE` sobre nombre, email y teléfono con el texto ligado
-  (`%texto%`) y exige al menos 2 caracteres.
+- `BUSUSR` usa `ILIKE` sobre nombre, email y teléfono con el texto ligado y
+  comodines del usuario escapados (`ReportData.likePattern` + `ESCAPE '\'`);
+  exige al menos 2 caracteres.
 - `LISPAC` filtra por `doctor_id` con `EXISTS` sobre `appointments`, porque
   `patients` no tiene columna de doctor.
 - `VERPAC` muestra el perfil completo del paciente y el nombre/email de su
@@ -129,7 +130,9 @@ Escritura:
   se comprueba contra `users` y `patients` excluyendo el registro editado.
 - `DELUSR` hace baja lógica y consulta los roles del usuario. Si tiene
   `administrador` o `encargado` y no queda otro activo con ese rol, rechaza la
-  operación. La comprobación de "no desactivarse a sí mismo" depende del
+  operación. La misma guardia (`ensureDeactivationAllowed`) se aplica cuando
+  `UPDUSR` o `UPDPAC` cambian `active` a `false` y cuando `DELPAC` desactiva al
+  usuario vinculado. La comprobación de "no desactivarse a sí mismo" depende del
   contexto de correo y sigue diferida hasta la fase de permisos.
 - `INSPAC` es atómico: calcula `PAC-####` con `MAX+1`, inserta `users`, el rol
   `paciente` y `patients`, validando antes y dentro de la transacción que el
@@ -159,7 +162,9 @@ Detalles de implementación:
   columna se compara con una lista blanca antes de entrar al SQL dinámico.
 - `AGENDA` calcula el día de la semana con `LocalDate.getDayOfWeek()` y divide
   cada bloque activo en franjas de `slot_minutes`, marcando las que se cruzan con
-  una cita no cancelada.
+  una cita no cancelada. El avance se hace en minutos desde medianoche (no con
+  `LocalTime.plusMinutes`) para no envolver a `00:00` ni entrar en bucle; el
+  intervalo debe ser positivo.
 - Las bajas son lógicas (`active=false`) para no perder referencias históricas.
 - Las validaciones lanzan `IllegalArgumentException`; `CommandDispatcher` las
   convierte en un correo «Error de validación» sin registrar traza de error.
@@ -333,8 +338,10 @@ Detalles:
 - `LISAUD` acepta 2 parámetros de fecha o 3 con usuario; `*` en el usuario
   equivale a no filtrar. `VERAUD` valida id positivo y responde «sin registro»
   si no existe.
-- El enmascaramiento cubre `password`, `token`, `secret`, `two_factor_*` y
-  `qr_payload` dentro de los JSON de auditoría.
+- El enmascaramiento usa `Redaction` y cubre `password`, `token`, `secret`,
+  `two_factor_*` y `qr_payload` con valores de cualquier tipo (texto, número,
+  booleano, `null`, objeto o arreglo). También enmascara correos y números largos
+  en `description`, tanto en `LISAUD` como en `VERAUD`.
 - Los eventos vacíos de los datos de demo se muestran como `registro`.
 - La fase completa (auditoría automática por comando, `Message-ID` e
   idempotencia con `email_messages`) sigue pendiente porque requiere el
@@ -361,9 +368,11 @@ Detalles:
   Para `EXPREP` las fechas son los parámetros 1 y 2 (el 0 es el tipo).
 - `MAX_ROWS` y `REPORT_MAX_ROWS` llegan desde `Config` al registrar los comandos.
   El SQL añade `LIMIT ?` con un fila extra para detectar el desbordamiento.
-- `CsvExporter` usa `;`, CRLF, cabecera y comillas dobles; el nombre del adjunto
-  incluye tipo y rango. `CommandDispatcher.CommandResult` transporta el archivo
-  hasta `MailProcessor`, que invoca `SMTPSend.sendWithAttachment`.
+- `CsvExporter` usa `;`, CRLF, cabecera, comillas dobles y BOM UTF-8; las celdas
+  que empiezan con `=`, `+`, `@` o `-` (salvo números) se fuerzan a texto para
+  evitar fórmulas al abrirlo en Excel. El nombre del adjunto incluye tipo y rango.
+  `CommandDispatcher.CommandResult` transporta el archivo hasta `MailProcessor`,
+  que invoca `SMTPSend.sendWithAttachment`.
 - El tipo de exportación se valida contra un mapa blanco; el nombre del archivo
   no se construye con texto del usuario sin validar.
 
@@ -415,3 +424,11 @@ que mantener a mano.
 
 - Cada mensaje se marca para borrado (`DELE`) en cuanto se lee, aunque falle el envío de la respuesta.
 - `--once` permite sustituir el bucle interno por una tarea programada (`cron`).
+- `DataBase.transaction` confirma al terminar incluso si la conexión llegó con
+  `autoCommit=false`, revierte ante `SQLException`, `RuntimeException` o `Error`
+  y restaura el modo original sin tapar la excepción con un fallo al restaurar.
+- Los logs pasan por `Redaction`: no se registran asuntos completos, cuerpos HTML
+  ni líneas base64; los errores de ejecución se devuelven al correo de forma genérica.
+- Las consultas de detalle traen `MAX_ROWS + 1` filas solo para detectar el
+  desbordamiento; `Tables.limited` y `ReportData.limit` evitan enviar la fila extra
+  y los totales se calculan únicamente sobre lo mostrado.

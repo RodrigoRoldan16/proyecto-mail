@@ -81,8 +81,9 @@ class Cu1CommandsTest {
 
         assertFalse(html.contains("Error de"), html);
         assertTrue(html.contains("Dr. Carlos Pérez"));
-        assertTrue(sql.get().contains("u.name ILIKE ? OR u.email ILIKE ?"),
-            "No busca por nombre y email");
+        assertTrue(sql.get().contains(
+            "u.name ILIKE ? ESCAPE '\\' OR u.email ILIKE ? ESCAPE '\\'"),
+            "No busca por nombre y email: " + sql.get());
         assertTrue(params.get().contains("%carlos%"),
             "No ligó el texto buscado: " + params.get());
     }
@@ -199,7 +200,7 @@ class Cu1CommandsTest {
         WriteCu1Db db = new WriteCu1Db();
 
         String html = dispatcher.dispatch(
-            "UPDUSR[\"6\",\"name\",\"María Actualizada\",\"active\",\"false\"]", db
+            "UPDUSR[\"6\",\"name\",\"María Actualizada\",\"phone\",\"70000200\"]", db
         );
 
         assertFalse(html.contains("Error de"), html);
@@ -207,8 +208,36 @@ class Cu1CommandsTest {
             db.actualizaciones.get(0));
         assertTrue(db.actualizaciones.get(0).contains("name = ?"),
             db.actualizaciones.get(0));
-        assertTrue(db.actualizaciones.get(0).contains("active = ?"),
+        assertTrue(db.actualizaciones.get(0).contains("phone = ?"),
             db.actualizaciones.get(0));
+    }
+
+    @Test
+    void updateUsuarioNoPuedeDesactivarAlUltimoAdministrador() {
+        WriteCu1Db db = new WriteCu1Db();
+        db.rolesDelUsuario = List.of(List.of("administrador"));
+        db.otrosActivosDelRol = 0;
+
+        String html = dispatcher.dispatch(
+            "UPDUSR[\"1\",\"active\",\"false\"]", db
+        );
+
+        assertTrue(html.contains("último administrador activo"), html);
+        assertTrue(db.actualizaciones.isEmpty(), "No debió desactivar al usuario");
+    }
+
+    @Test
+    void updatePacienteNoPuedeDesactivarAlUltimoEncargado() {
+        WriteCu1Db db = new WriteCu1Db();
+        db.rolesDelUsuario = List.of(List.of("encargado"));
+        db.otrosActivosDelRol = 0;
+
+        String html = dispatcher.dispatch(
+            "UPDPAC[\"4\",\"active\",\"false\"]", db
+        );
+
+        assertTrue(html.contains("último encargado activo"), html);
+        assertTrue(db.actualizaciones.isEmpty(), "No debió desactivar al usuario");
     }
 
     @Test
@@ -349,6 +378,7 @@ class Cu1CommandsTest {
         private boolean emailUsuarioOcupado;
         private List<List<String>> rolesDelUsuario = List.of(List.of("paciente"));
         private long otrosActivosDelRol = 1;
+        private boolean usuarioActivo = true;
 
         private WriteCu1Db() {
             super(Config.fromEnvironment());
@@ -397,6 +427,9 @@ class Cu1CommandsTest {
                 return new SqlResult(
                     List.of("id", "user_id"), List.of(List.of("4", "6"))
                 );
+            }
+            if (consulta.contains("SELECT active::text FROM users WHERE id = ?")) {
+                return fila("active", String.valueOf(usuarioActivo));
             }
             if (consulta.contains("SELECT r.name FROM roles r")) {
                 return new SqlResult(List.of("name"), rolesDelUsuario);

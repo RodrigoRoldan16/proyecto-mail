@@ -46,10 +46,18 @@ public final class Cu2Commands {
     private static final DateTimeFormatter HH_MM = DateTimeFormatter.ofPattern("HH:mm");
     private static final DateTimeFormatter H_MM_INPUT = DateTimeFormatter.ofPattern("H:mm");
 
+    private static int maxRows = 500;
+
     private Cu2Commands() {}
 
-    /** Registra todos los comandos de CU2 en el despachador. */
+    /** Registra todos los comandos de CU2 con el límite por defecto de 500 filas. */
     public static void register(CommandDispatcher dispatcher) {
+        register(dispatcher, 500);
+    }
+
+    /** Registra CU2 con el límite de filas leído de configuración. */
+    public static void register(CommandDispatcher dispatcher, int maxRows) {
+        Cu2Commands.maxRows = Math.max(1, maxRows);
         dispatcher
             .register("LISESP", "Especialidades", "LISESP[\"*\" | \"texto\"]",
                 "Lista especialidades; el filtro es opcional.",
@@ -107,13 +115,17 @@ public final class Cu2Commands {
             "SELECT id, name AS nombre, COALESCE(description,'') AS descripcion, " +
             "COALESCE(color,'') AS color, active AS activo FROM specialties";
         if (filter.isEmpty() || filter.equals("*")) {
-            return HtmlBuilder.table(db.query(select + " ORDER BY name"));
+            return limitedTable(
+                db.query(select + " ORDER BY name LIMIT ?", maxRows + 1),
+                "especialidades"
+            );
         }
-        String like = "%" + filter + "%";
-        return HtmlBuilder.table(db.query(
-            select + " WHERE name ILIKE ? OR COALESCE(description,'') ILIKE ? " +
-            "ORDER BY name", like, like
-        ));
+        String like = ReportData.likePattern(filter);
+        return limitedTable(db.query(
+            select + " WHERE name ILIKE ? ESCAPE '\\' " +
+            "OR COALESCE(description,'') ILIKE ? ESCAPE '\\' " +
+            "ORDER BY name LIMIT ?", like, like, maxRows + 1
+        ), "especialidades");
     }
 
     private static String insertSpecialty(ParsedCommand command, DataBase db)
@@ -215,14 +227,18 @@ public final class Cu2Commands {
             "FROM doctors d JOIN users u ON u.id = d.user_id " +
             "LEFT JOIN specialties s ON s.id = d.specialty_id";
         if (filter.isEmpty() || filter.equals("*")) {
-            return HtmlBuilder.table(db.query(select + " ORDER BY u.name"));
+            return limitedTable(
+                db.query(select + " ORDER BY u.name LIMIT ?", maxRows + 1),
+                "doctores"
+            );
         }
-        String like = "%" + filter + "%";
-        return HtmlBuilder.table(db.query(
-            select + " WHERE u.name ILIKE ? OR u.email ILIKE ? " +
-            "OR COALESCE(d.license_number,'') ILIKE ? ORDER BY u.name",
-            like, like, like
-        ));
+        String like = ReportData.likePattern(filter);
+        return limitedTable(db.query(
+            select + " WHERE u.name ILIKE ? ESCAPE '\\' " +
+            "OR u.email ILIKE ? ESCAPE '\\' " +
+            "OR COALESCE(d.license_number,'') ILIKE ? ESCAPE '\\' " +
+            "ORDER BY u.name LIMIT ?", like, like, like, maxRows + 1
+        ), "doctores");
     }
 
     private static String viewDoctor(ParsedCommand command, DataBase db)
@@ -533,8 +549,17 @@ public final class Cu2Commands {
             LocalTime cursor = LocalTime.parse(block.get(0));
             LocalTime end = LocalTime.parse(block.get(1));
             int slot = Integer.parseInt(block.get(2));
+            if (slot <= 0) {
+                throw new IllegalArgumentException(
+                    "El intervalo del horario debe ser mayor que cero"
+                );
+            }
             String room = block.get(3);
-            while (!cursor.plusMinutes(slot).isAfter(end)) {
+            // Minutos desde medianoche: LocalTime.plusMinutes da la vuelta
+            // a las 00:00 y provocaría un bucle infinito al llegar a medianoche.
+            int cursorMinutes = cursor.getHour() * 60 + cursor.getMinute();
+            int endMinutes = end.getHour() * 60 + end.getMinute();
+            while (cursorMinutes + slot <= endMinutes) {
                 LocalTime slotEnd = cursor.plusMinutes(slot);
                 Appointment overlap = findOverlap(list, cursor, slotEnd);
                 if (overlap == null) {
@@ -550,6 +575,7 @@ public final class Cu2Commands {
                         "ocupado", overlap.patient(), overlap.reason(), room
                     ));
                 }
+                cursorMinutes += slot;
                 cursor = slotEnd;
             }
         }
@@ -740,6 +766,16 @@ public final class Cu2Commands {
                 "Campo no permitido: " + field
             );
         };
+    }
+
+    private static String limitedTable(SqlResult result, String label) {
+        if (result.rows().size() > maxRows) {
+            return HtmlBuilder.info(
+                "La lista de " + label + " supera el máximo de " + maxRows +
+                " filas por correo. Añade un filtro para acotarla."
+            );
+        }
+        return HtmlBuilder.table(result);
     }
 
     private static void validateBlock(LocalTime start, LocalTime end) {

@@ -20,7 +20,9 @@ public class SMTPSend {
     public void send(String from, String to, String subject, String body)
         throws IOException {
         try {
-            Log.info("Enviando correo de " + from + " a " + to + " | asunto: " + subject);
+            Log.info(Log.redact(
+                "Enviando correo de " + from + " a " + to + " | asunto: " + subject
+            ));
             sendEnvelope(from, to);
             server.executeCommand("Subject: " + header(subject));
             server.executeCommand("MIME-Version: 1.0");
@@ -41,8 +43,8 @@ public class SMTPSend {
         List<Attachment> attachments
     ) throws IOException {
         try {
-            Log.info("Enviando correo con adjuntos de " + from + " a " + to +
-                " | asunto: " + subject);
+            Log.info(Log.redact("Enviando correo con adjuntos de " + from + " a " + to +
+                " | asunto: " + subject));
             String boundary = "===" + System.currentTimeMillis() + "===";
             sendEnvelope(from, to);
             server.executeCommand("Subject: " + header(subject));
@@ -67,7 +69,7 @@ public class SMTPSend {
                 server.executeCommand("");
                 String encoded = Base64.getMimeEncoder().encodeToString(attachment.data());
                 for (int i = 0; i < encoded.length(); i += 76) {
-                    server.executeCommand(encoded.substring(i, Math.min(i + 76, encoded.length())));
+                    server.writeLine(encoded.substring(i, Math.min(i + 76, encoded.length())));
                 }
             }
             server.executeCommand("--" + boundary + "--");
@@ -92,7 +94,7 @@ public class SMTPSend {
 
     private void sendBody(String body) throws IOException {
         for (String line : body.split("\\R", -1)) {
-            server.executeCommand(dotEscape(line));
+            server.writeLine(dotEscape(line));
         }
         server.executeCommand(".");
     }
@@ -114,10 +116,15 @@ public class SMTPSend {
         return line.startsWith(".") ? "." + line : line;
     }
 
-    /** Evita inyección de cabeceras mediante CRLF en Subject/From/To/filename. */
+    /** Evita inyección de cabeceras mediante caracteres de control en Subject/From/To. */
     private String header(String value) {
         if (value == null) return "";
-        return value.replace("\r", "").replace("\n", "");
+        StringBuilder clean = new StringBuilder(value.length());
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            if (c >= 0x20 && c != 0x7f) clean.append(c);
+        }
+        return clean.toString();
     }
 
     /** Cierra la conexión (DataOutputStream no queda abierta). */

@@ -4,8 +4,9 @@ Infraestructura lista para implementar **cualquier sistema gobernado por comando
 de un correo. Incluye conexiones POP3/SMTP sobre sockets, ejecución PostgreSQL con sentencias
 preparadas, lexer/parser del asunto, orquestación, respuestas HTML y logging.
 
-**No incluye ningún comando ni esquema de un sistema anterior**: el registro de comandos arranca
-vacío y cada proyecto registra los suyos.
+El despachador arranca vacío: el proyecto registra los comandos en `App.java`.
+Los scripts de ejemplo (`LISPER`, `INSPER`) al final de este documento son
+ilustrativos y **no** están registrados en la aplicación.
 
 ## Arquitectura
 
@@ -41,7 +42,7 @@ Subject crudo
    → CommandParser: ParsedCommand(nombre, parámetros)
    → CommandDispatcher: buscar handler registrado
        ├─ no existe / sintaxis inválida → correo de ERROR
-       ├─ excepción del handler         → correo de ERROR con detalle
+       ├─ excepción del handler         → correo de ERROR genérico (detalle en logs)
        └─ éxito                         → correo de CONFIRMACIÓN / datos
 ```
 
@@ -89,8 +90,11 @@ Reglas:
   genera el código con `MAX+1` dentro de la transacción.
 - `UPDPAC` sincroniza `email` y `active` con el usuario vinculado; `DELPAC`
   desactiva ambos registros.
-- `DELUSR` rechaza dar de baja al último `administrador` o `encargado` activo.
+- La baja del último `administrador` o `encargado` activo se rechaza en todas
+  las vías: `DELUSR`, `UPDUSR[... "active","false"]`, `UPDPAC` y `DELPAC`.
 - Los campos de `UPD*` se validan contra listas blancas.
+- `BUSUSR` escapa `%` y `_` antes de armar el `ILIKE`, así que un comodín en el
+  texto buscado no devuelve toda la tabla.
 
 Los roles se obtienen con `string_agg` sobre `model_has_roles`, usando el
 `model_type` `App\Models\User` como parámetro ligado. El campo `active` se
@@ -99,7 +103,9 @@ muestra como `Sí`/`No`. Los listados respetan `MAX_ROWS` (500 por defecto).
 ### CU2: especialidades, doctores y horarios
 
 `Cu2Commands.java` implementa CU2 completo y se registra en `App.main` con
-`Cu2Commands.register(dispatcher)`. No incluye autorización por rol todavía.
+`Cu2Commands.register(dispatcher, config.maxRows)`. No incluye autorización por
+rol todavía. `LISESP` y `LISDOC` respetan `MAX_ROWS`, y `AGENDA` calcula las
+franjas en minutos para no dar la vuelta a medianoche.
 
 | Comando | Parámetros | Descripción |
 |---|---|---|
@@ -503,14 +509,21 @@ Reglas para los handlers:
 2. Validar cantidad y tipo de parámetros antes de ejecutar.
 3. Devolver un fragmento HTML (`HtmlBuilder.success/error/info/table/detailTable`);
    el dispatcher lo envuelve en la plantilla de correo.
-4. Las excepciones se registran en `logs/error.log` y se responden al remitente.
+4. Las excepciones se registran en `logs/error.log`; el correo de ejecución es
+   genérico para no filtrar SQL ni columnas. Los errores de validación sí devuelven
+   el mensaje al remitente.
 
 ## Seguridad y operación
 
 - Sentencias preparadas en todo acceso a datos.
 - Credenciales y host fuera del código, por entorno.
-- Sanitización de cabeceras SMTP (evita inyección por CRLF) y escape HTML en respuestas.
+- Cabeceras SMTP sin caracteres de control y escape HTML en respuestas.
+- `Redaction` enmascara asuntos, correos, números largos y secretos en logs y en
+  la auditoría de CU7; el cuerpo del correo y el base64 de adjuntos no se loguean.
+- `DataBase.transaction` confirma o revierte siempre y restaura `autoCommit` sin
+  ocultar el error original.
+- Las tablas de detalle cortan la fila extra de `MAX_ROWS + 1` y calculan totales
+  solo sobre las filas mostradas; los CSV llevan BOM UTF-8 y neutralizan fórmulas.
 - Logs de auditoría por correo procesado, comando ejecutado y excepción.
-- Sin comandos, tablas ni textos de sistemas anteriores en el código.
 
 Los detalles de extensión están en `DOCS.md`.

@@ -193,7 +193,8 @@ public final class Cu4Commands {
         if (row.isEmpty()) {
             return HtmlBuilder.info("No existe el plan de tratamiento " + id);
         }
-        SqlResult items = planItems(db, id);
+        SqlResult allItems = planItems(db, id);
+        SqlResult items = ReportData.limit(allItems, maxRows);
         BigDecimal calculated = ReportData.sumColumn(items, 6);
         String info = "Ítems: " + items.rows().size()
             + " | total registrado: " + cell(row, 0, 9)
@@ -207,7 +208,7 @@ public final class Cu4Commands {
                     cell(row, 0, 6), cell(row, 0, 7), cell(row, 0, 8),
                     cell(row, 0, 9), cell(row, 0, 11))
         ) + HtmlBuilder.info(info) + "<h3>Procedimientos del plan</h3>\n"
-            + HtmlBuilder.table(items);
+            + Tables.limited(allItems, maxRows, "procedimientos");
     }
 
     private static String listPlanItems(ParsedCommand command, DataBase db)
@@ -222,7 +223,7 @@ public final class Cu4Commands {
         }
         return HtmlBuilder.info("Procedimientos del plan "
             + cell(plan, 0, 0) + " (id " + planId + ")")
-            + HtmlBuilder.table(planItems(db, planId));
+            + Tables.limited(planItems(db, planId), maxRows, "procedimientos");
     }
 
     private static SqlResult planItems(DataBase db, long planId) throws SQLException {
@@ -406,7 +407,8 @@ public final class Cu4Commands {
                     cell(row, 0, 5), cell(row, 0, 6), cell(row, 0, 7),
                     cell(row, 0, 8))
         ));
-        html.append("<h3>Medicamentos</h3>\n").append(HtmlBuilder.table(items));
+        html.append("<h3>Medicamentos</h3>\n")
+            .append(Tables.limited(items, maxRows, "medicamentos"));
         if (items.isEmpty()) {
             html.append(HtmlBuilder.info(
                 "La receta no tiene medicamentos; no se considera completa."

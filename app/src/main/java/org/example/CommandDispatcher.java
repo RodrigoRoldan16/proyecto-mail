@@ -128,7 +128,8 @@ public final class CommandDispatcher {
 
     /** Igual que {@link #dispatch(String, DataBase)} pero conserva los adjuntos. */
     public CommandResult dispatchWithResult(String subject, DataBase db) {
-        Log.analyzer("Analizando asunto: " + subject);
+        Log.analyzer("Analizando asunto (" +
+            (subject == null ? 0 : subject.length()) + " caracteres)");
         try {
             ParsedCommand command = CommandParser.parse(subject);
             Log.analyzer(
@@ -157,21 +158,22 @@ public final class CommandDispatcher {
                     result = CommandResult.of(body == null ? "" : body);
                 }
             } catch (IllegalArgumentException e) {
-                Log.analyzerError(
+                Log.analyzerError(Log.redact(
                     "Validación fallida en " + command.name() + ": " + e.getMessage()
-                );
+                ));
                 return CommandResult.of(HtmlBuilder.page(
                     "Error de validación",
                     HtmlBuilder.error(e.getMessage())
                 ));
             } catch (Exception e) {
-                Log.analyzerError(
+                Log.analyzerError(Log.redact(
                     "Error al ejecutar " + command.name() + ": " + e.getMessage()
-                );
+                ));
                 return CommandResult.of(HtmlBuilder.page(
                     "Error de ejecución",
                     HtmlBuilder.error(
-                        "No se pudo ejecutar " + command.name() + ": " + e.getMessage()
+                        "No se pudo ejecutar " + command.name() +
+                        ". Revisa los logs del sistema."
                     )
                 ));
             }
@@ -187,9 +189,9 @@ public final class CommandDispatcher {
                 result.attachments()
             );
         } catch (CommandParser.ParseException | Lexer.LexException e) {
-            Log.analyzerError(
+            Log.analyzerError(Log.redact(
                 "Formato de asunto inválido: " + subject + " → " + e.getMessage()
-            );
+            ));
             return CommandResult.of(HtmlBuilder.page(
                 "Error de sintaxis",
                 HtmlBuilder.error("Formato inválido: " + e.getMessage()) + helpBody()

@@ -19,11 +19,25 @@ class CsvExporterTest {
         );
         String csv = new String(CsvExporter.toCsv(result), StandardCharsets.UTF_8);
         assertEquals(
-            "producto;detalle\r\n" +
+            "\uFEFFproducto;detalle\r\n" +
             "Resina A2;\"color; claro\"\r\n" +
             "\"Gasas \"\"estériles\"\"\";pack 10\r\n",
             csv
         );
+    }
+
+    @Test
+    void neutralizaFormulasYConservaNumerosNegativos() {
+        SqlResult result = new SqlResult(
+            List.of("Formula", "Numero"),
+            List.of(List.of("=HIPERVINCULO(\"http://x\")", "-150.00"),
+                    List.of("+SUM(A1:A9)", "@cmd"))
+        );
+        String csv = new String(CsvExporter.toCsv(result), StandardCharsets.UTF_8);
+        assertTrue(csv.contains("'=HIPERVINCULO"), csv);
+        assertTrue(csv.contains("'+SUM(A1:A9)"), csv);
+        assertTrue(csv.contains("'@cmd"), csv);
+        assertTrue(csv.contains(";-150.00"), "El número negativo no debe volverse texto");
     }
 
     @Test

@@ -117,10 +117,11 @@ public final class Cu6Commands {
         if (row.isEmpty()) {
             return HtmlBuilder.info("No existe la venta " + id);
         }
-        SqlResult items = db.query(
+        SqlResult allItems = db.query(
             SALE_ITEM_SELECT + " WHERE si.pharmacy_sale_id = ? "
             + "ORDER BY si.id LIMIT ?", id, maxRows + 1
         );
+        SqlResult items = ReportData.limit(allItems, maxRows);
         BigDecimal calculated = ReportData.sumColumn(items, 6);
         return HtmlBuilder.detailTable(
             "Venta " + cell(row, 0, 1) + " — " + cell(row, 0, 2),
@@ -133,7 +134,8 @@ public final class Cu6Commands {
         ) + HtmlBuilder.info("Ítems: " + items.rows().size()
             + " | subtotal calculado: " + String.format(Locale.ROOT, "%.2f", calculated)
             + " | subtotal registrado: " + cell(row, 0, 4))
-            + "<h3>Productos de la venta</h3>\n" + HtmlBuilder.table(items);
+            + "<h3>Productos de la venta</h3>\n"
+            + Tables.limited(allItems, maxRows, "productos");
     }
 
     private static final String SALE_SELECT =
@@ -337,7 +339,7 @@ public final class Cu6Commands {
         if (row.isEmpty()) {
             return HtmlBuilder.info("No existe el plan de pago " + id);
         }
-        SqlResult installments = db.query(
+        SqlResult allInstallments = db.query(
             "SELECT i.id::text AS id, i.number::text AS numero, "
             + "to_char(i.due_date,'YYYY-MM-DD') AS vencimiento, "
             + "to_char(i.amount,'FM9999999990.00') AS monto, "
@@ -347,6 +349,7 @@ public final class Cu6Commands {
             + "FROM payment_plan_installments i WHERE i.payment_plan_id = ? "
             + "ORDER BY i.number, i.id LIMIT ?", id, maxRows + 1
         );
+        SqlResult installments = ReportData.limit(allInstallments, maxRows);
         BigDecimal paid = ReportData.sumColumn(installments, 4);
         return HtmlBuilder.detailTable(
             "Plan de pago " + cell(row, 0, 0) + " — " + cell(row, 0, 3),
@@ -360,7 +363,8 @@ public final class Cu6Commands {
         ) + HtmlBuilder.info("Cuotas: " + installments.rows().size()
             + " | pagado calculado: " + String.format(Locale.ROOT, "%.2f", paid)
             + " | pagado registrado: " + cell(row, 0, 9))
-            + "<h3>Cuotas del plan</h3>\n" + HtmlBuilder.table(installments);
+            + "<h3>Cuotas del plan</h3>\n"
+            + Tables.limited(allInstallments, maxRows, "cuotas");
     }
 
     private static final String PLAN_SELECT =

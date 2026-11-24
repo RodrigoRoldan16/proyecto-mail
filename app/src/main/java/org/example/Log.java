@@ -40,6 +40,11 @@ public final class Log {
         error("[ANALIZADOR] " + message);
     }
 
+    /** Enmascara correos, números largos, parámetros y secretos antes de loguear. */
+    public static String redact(String value) {
+        return Redaction.all(value);
+    }
+
     private static synchronized void write(String file, String level, String message) {
         String line = timestamp() + " " + level + message;
         if ("ERROR".equals(level.trim())) {

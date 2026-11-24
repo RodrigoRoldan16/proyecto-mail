@@ -70,8 +70,16 @@ public class SocketServer {
     }
 
     private void executeCommand(String command, boolean hideInLog) throws IOException {
-        Log.info("[CMD] " + (hideInLog ? "(credenciales ocultas)" : command));
-        writer.write(command + "\r\n");
+        Log.info("[CMD] " + (hideInLog ? "(credenciales ocultas)" : Log.redact(command)));
+        writeLine(command);
+    }
+
+    /**
+     * Escribe una línea sin registrarla: se usa para el cuerpo del correo y
+     * los datos en base64, que pueden contener información del paciente.
+     */
+    public void writeLine(String line) throws IOException {
+        writer.write(line + "\r\n");
         writer.flush();
     }
 
