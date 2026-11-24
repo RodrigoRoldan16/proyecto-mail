@@ -231,6 +231,48 @@ Ejemplo:
 Asunto: LISHIS["1"]
 ```
 
+### CU5 (solo lectura): inventario
+
+`Cu5Commands.java` implementa diez comandos de consulta sobre `suppliers`,
+`product_categories`, `products`, `batches`, `purchases`, `purchase_items` y
+`stock_movements`. No escribe en la base: el trigger
+`trg_stock_movements_after_insert` ya mantiene `products.stock`, y las altas,
+compras, ajustes y dispensaciones quedan para la fase de escritura de CU5.
+
+| Comando | Parámetros | Descripción |
+|---|---|---|
+| `LISPROV["*"]` | — | Proveedores con NIT, contacto y estado |
+| `LISCAT["*"]` | — | Categorías con su cantidad de productos |
+| `LISPRO` / `LISPRO["*"]` | — | Catálogo de productos con stock y precio |
+| `LISPRO["tipo","Medicamentos"]` | 2 | Productos filtrados por categoría |
+| `VERPRO["id"]` | id | Detalle del producto con sus lotes |
+| `LISLOT["product_id"]` | id | Lotes del producto con vencimiento y costo |
+| `VERLOT["id"]` | id | Detalle de un lote |
+| `LISCOM` / `LISCOM["*"]` | — | Todas las compras |
+| `LISCOM["desde","hasta"]` | 2 | Compras por rango de fechas (máximo 366 días) |
+| `VERCOM["id"]` | id | Compra con ítems y subtotal recalculado |
+| `STOCK` / `STOCK["*"]` | — | Existencias, mínimos, estado y próximo vencimiento |
+| `STOCK["product_id","5"]` | 2 | Existencias de un producto |
+| `ALERTAS["stock"]` | 1 | Productos en o por debajo del mínimo |
+| `ALERTAS["vencimiento","30"]` | 2 | Lotes vencidos o que vencen en esos días (1–365) |
+
+Reglas:
+
+- `LISPRO` admite `"tipo"` y `"categoria"` como filtros; ambos comparan el
+  nombre de la categoría sin distinguir mayúsculas.
+- `STOCK` marca `BAJO` cuando `stock <= min_stock`. `ALERTAS` reutiliza esa
+  consulta y añade los lotes vencidos o próximos a vencer.
+- `VERCOM` suma los subtotales de `purchase_items` y los compara con el total
+  registrado en la cabecera.
+- Ningún comando actualiza `products.stock` ni abre transacciones; los valores
+  de filtros van ligados y los campos dinámicos salen de listas blancas.
+
+Ejemplo:
+
+```text
+Asunto: ALERTAS["vencimiento","30"]
+```
+
 ### CU7 (solo lectura): auditoría e indicadores
 
 `Cu7Commands.java` consulta `activity_log` y reutiliza las agregaciones de
@@ -335,6 +377,7 @@ general.
 | `Cu2Commands.java` | CU2: especialidades, doctores, horarios y agenda |
 | `Cu3Commands.java` | CU3: citas, consultas y odontograma FDI |
 | `Cu4Commands.java` | CU4 (solo lectura): tratamientos, planes, historial y recetas |
+| `Cu5Commands.java` | CU5 (solo lectura): proveedores, catálogo, lotes, compras y stock |
 | `OdontogramaHtml.java` | Renderizador FDI del odontograma (arcadas, leyenda y detalle) |
 | `Cu7Commands.java` | CU7 (solo lectura): auditoría e indicadores |
 | `Cu8Commands.java` | CU8: reportes agregados y exportación CSV |

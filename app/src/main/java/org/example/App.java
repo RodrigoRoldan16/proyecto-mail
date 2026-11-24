@@ -30,6 +30,9 @@ public class App {
         // CU4 (solo lectura): tratamientos, planes, historial y recetas.
         Cu4Commands.register(dispatcher, config.maxRows);
 
+        // CU5 (solo lectura): proveedores, catálogo, lotes, compras y stock.
+        Cu5Commands.register(dispatcher, config.maxRows);
+
         // CU2: especialidades, doctores, horarios y agenda.
         Cu2Commands.register(dispatcher);
 

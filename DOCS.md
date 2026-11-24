@@ -239,6 +239,42 @@ Detalles de implementación:
 La fase de escritura de CU4 (catálogo, planes, ítems, recetas, totales y
 transacciones) sigue pendiente; tampoco hay autorización por rol.
 
+## CU5 (solo lectura): inventario
+
+`Cu5Commands` cubre diez comandos en tres categorías de ayuda:
+
+| Categoría | Comandos | Tablas |
+|---|---|---|
+| Proveedores y catálogo | `LISPROV`, `LISCAT`, `LISPRO`, `VERPRO` | `suppliers`, `product_categories`, `products` |
+| Lotes y compras | `LISLOT`, `VERLOT`, `LISCOM`, `VERCOM` | `batches`, `purchases`, `purchase_items` |
+| Stock y alertas | `STOCK`, `ALERTAS` | `products`, `batches` |
+
+Detalles de implementación:
+
+- Es solo lectura: únicamente `DataBase.query`. El trigger
+  `trg_stock_movements_after_insert` es el único que modifica `products.stock`
+  cuando se inserte un `stock_movements`. La fase de escritura de CU5 sigue
+  pendiente y no hay autorización por rol.
+- `LISPRO` filtra por `lower(pc.name) = lower(?)` sobre `product_categories`
+  mediante `LEFT JOIN`; acepta `"tipo"` y `"categoria"` como nombres de filtro.
+  El nombre se toma de una lista blanca y el valor viaja ligado.
+- `VERPRO` reutiliza el `SELECT` de lotes de `LISLOT`, con `JOIN products` y
+  `LEFT JOIN suppliers`, para mostrar las existencias por lote.
+- `LISCOM` acepta `LISCOM["*"]` o un rango validado con `ReportData.range`
+  (máximo 366 días). `purchased_at` es `date`, así que el rango usa
+  `>= fromSql()` y `< toExclusive()`.
+- `VERCOM` calcula el subtotal con `ReportData.sumColumn` sobre los
+  `purchase_items` y lo muestra junto al subtotal/total de la cabecera.
+- `STOCK` calcula `BAJO`/`NORMAL` en SQL con `stock <= min_stock`, cuenta los
+  lotes y obtiene el menor `expiry_date` con una subconsulta agregada.
+- `ALERTAS["stock"]` añade `p.stock <= p.min_stock` a la consulta de stock.
+  `ALERTAS["vencimiento","días"]` exige 1–365, liga los días en
+  `CURRENT_DATE + (? * INTERVAL '1 day')`, incluye lotes ya vencidos y marca el
+  plazo con `VENCIDO` o el número de días restantes.
+- Los listados usan `LIMIT ?` con `MAX_ROWS + 1`; si se excede el límite se
+  devuelve un aviso. Una BD falsa verifica que ningún comando llama a `update`
+  ni a `DataBase.transaction`.
+
 ## CU7 (solo lectura): auditoría e indicadores
 
 `Cu7Commands` no escribe en la base: solo consulta `activity_log` y reutiliza
