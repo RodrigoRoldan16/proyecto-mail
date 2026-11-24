@@ -62,9 +62,28 @@ Asunto: `LISPER["*"]`
 <tbody><tr><td>1</td><td>Ana</td></tr></tbody></table>
 ```
 
+## Logging de conexión y analizador
+
+`Log` escribe en `logs/access.log` y `logs/error.log` con categorías:
+
+- `[CONEXION]`: conectando, conectado, autenticando, error y cierre de POP3, SMTP y PostgreSQL.
+- `[ANALIZADOR]`: llamada al analizador, asunto, comando detectado, permisos, tiempo de ejecución y errores.
+
+Ejemplo:
+
+```text
+2026-11-23 21:05:59 INFO  [CONEXION] Conectando a PostgreSQL en jdbc:postgresql://localhost:5432/laravel (usuario postgres) ...
+2026-11-23 21:05:59 INFO  [CONEXION] Conexión exitosa a PostgreSQL (jdbc:postgresql://localhost:5432/laravel)
+2026-11-23 21:05:59 INFO  [ANALIZADOR] Llamada al analizador de mensajes [mensaje 7] from=... asunto=LISPAC["*"]
+```
+
+## Base local y plan de casos de uso
+
+- PostgreSQL local en Docker: base `laravel`, usuario `postgres`, contraseña en `.env`.
+- El esquema de la clínica ya existe; no crear tablas de negocio duplicadas.
+- Plan completo de CU1–CU8: `docs/PLAN_IMPLEMENTACION_CASOS_USO.md`.
+
 ## Notas
 
-- `logs/access.log` registra cada mensaje procesado y la respuesta; `logs/error.log`
-  registra fallos de red, SQL y parseo.
 - `DELETE_AFTER_PROCESSING=false` conserva los correos durante las pruebas.
 - `--once` permite sustituir el bucle interno por una tarea programada (`cron`).

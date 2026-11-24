@@ -45,6 +45,14 @@ Subject crudo
        └─ éxito                         → correo de CONFIRMACIÓN / datos
 ```
 
+## Documentación del sistema a implementar
+
+- `docs/PLAN_IMPLEMENTACION_CASOS_USO.md`: plan detallado de CU1–CU8, comandos, permisos, tablas reales, fases y pruebas.
+- `docs/casos de uso.jpg`: imagen con los casos de uso aprobados.
+
+La base local (`laravel`) ya contiene el esquema y los datos de la clínica: usuarios, roles/permisos,
+pacientes, doctores, citas, consultas, odontograma, tratamientos, planes, recetas, inventario, caja y auditoría.
+
 ## Estructura
 
 | Archivo | Responsabilidad |
@@ -77,6 +85,10 @@ set -a; source .env; set +a
 Variables principales: `MAIL_HOST`, `MAIL_POP3_PORT`, `MAIL_SMTP_PORT`, `MAIL_USER`,
 `MAIL_PASSWORD`, `MAIL_FROM`, `DB_URL`, `DB_USER`, `DB_PASSWORD`, `POLL_INTERVAL_MS`,
 `DELETE_AFTER_PROCESSING`, `APP_NAME`. Ver `.env.example`.
+
+Desarrollo local: PostgreSQL en Docker con usuario `postgres` y base `laravel`; el
+`.env` local define `DB_URL=jdbc:postgresql://localhost:5432/laravel` y la contraseña
+del contenedor. Si tu base tiene otro nombre, cambia solo `DB_URL`.
 
 ## Implementar un sistema nuevo
 

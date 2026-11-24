@@ -22,8 +22,17 @@ public class POP3 {
 
     /** Autentica con USER/PASS; lanza IOException si el servidor responde -ERR. */
     public void connect() throws IOException {
-        expectOk(server.command("USER " + user), "USER");
-        expectOk(server.command("PASS " + password, true), "PASS");
+        Log.connection("Autenticando en POP3 como " + user + " ...");
+        try {
+            expectOk(server.command("USER " + user), "USER");
+            expectOk(server.command("PASS " + password, true), "PASS");
+            Log.connection("Autenticación POP3 correcta para " + user);
+        } catch (IOException e) {
+            Log.connectionError(
+                "Error al autenticar en POP3 como " + user + ": " + e.getMessage(), e
+            );
+            throw e;
+        }
     }
 
     /** Devuelve el contenido crudo de todos los mensajes (útil para depuración). */
@@ -66,7 +75,9 @@ public class POP3 {
 
     /** Cierra la sesión y aplica los borrados pendientes. */
     public void disconnect() throws IOException {
+        Log.connection("Cerrando sesión POP3 de " + user + " ...");
         server.command("QUIT");
+        Log.connection("Sesión POP3 cerrada");
     }
 
     private void expectOk(String response, String stage) throws IOException {

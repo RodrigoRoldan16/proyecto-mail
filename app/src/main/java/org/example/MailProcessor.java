@@ -86,9 +86,15 @@ public class MailProcessor {
             return;
         }
 
-        Log.info("Procesando mensaje " + id + " de " + from + " | Asunto: " + subject);
+        Log.analyzer(
+            "Llamada al analizador de mensajes [mensaje " + id + "] " +
+            "from=" + extractAddress(from) + " | asunto=" + subject
+        );
         String response = dispatcher.dispatch(subject, db);
-        Log.info("Respuesta generada para " + from + ":\n" + response);
+        Log.analyzer(
+            "Respuesta del analizador [mensaje " + id + "] para " +
+            extractAddress(from) + " (" + response.length() + " caracteres)"
+        );
 
         SMTPSend smtp = new SMTPSend(config);
         smtp.send(config.fromAddress, extractAddress(from), "RE: " + subject, response);

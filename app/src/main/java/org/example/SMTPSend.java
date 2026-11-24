@@ -20,6 +20,7 @@ public class SMTPSend {
     public void send(String from, String to, String subject, String body)
         throws IOException {
         try {
+            Log.info("Enviando correo de " + from + " a " + to + " | asunto: " + subject);
             sendEnvelope(from, to);
             server.executeCommand("Subject: " + header(subject));
             server.executeCommand("MIME-Version: 1.0");
@@ -40,6 +41,8 @@ public class SMTPSend {
         List<Attachment> attachments
     ) throws IOException {
         try {
+            Log.info("Enviando correo con adjuntos de " + from + " a " + to +
+                " | asunto: " + subject);
             String boundary = "===" + System.currentTimeMillis() + "===";
             sendEnvelope(from, to);
             server.executeCommand("Subject: " + header(subject));

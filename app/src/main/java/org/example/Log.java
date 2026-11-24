@@ -7,7 +7,7 @@ import java.nio.file.StandardOpenOption;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 
-/** Registro simple de auditoría: access.log y error.log en el directoriologs. */
+/** Registro simple de auditoría: access.log y error.log en el directorio logs. */
 public final class Log {
 
     private static final Path DIRECTORY = Path.of("logs");
@@ -17,9 +17,38 @@ public final class Log {
     private Log() {}
 
     public static synchronized void info(String message) {
-        String line = timestamp() + " INFO  " + message;
-        System.out.println(line);
-        append("access.log", line);
+        write("access.log", "INFO  ", message);
+    }
+
+    /** Eventos de conexión: iniciando, conectado, error, cierre. */
+    public static synchronized void connection(String message) {
+        write("access.log", "INFO  ", "[CONEXION] " + message);
+    }
+
+    /** Errores de conexión, además del detalle en error.log. */
+    public static synchronized void connectionError(String message, Throwable error) {
+        error("[CONEXION] " + message, error);
+    }
+
+    /** Llamadas y resultados del analizador de mensajes. */
+    public static synchronized void analyzer(String message) {
+        write("access.log", "INFO  ", "[ANALIZADOR] " + message);
+    }
+
+    /** Errores de sintaxis o de ejecución del analizador. */
+    public static synchronized void analyzerError(String message) {
+        error("[ANALIZADOR] " + message);
+    }
+
+    private static synchronized void write(String file, String level, String message) {
+        String line = timestamp() + " " + level + message;
+        if ("ERROR".equals(level.trim())) {
+            System.err.println(line);
+            append("error.log", line);
+        } else {
+            System.out.println(line);
+            append(file, line);
+        }
     }
 
     public static synchronized void error(String message) {

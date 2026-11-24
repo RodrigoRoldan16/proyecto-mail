@@ -39,12 +39,18 @@ public final class CommandDispatcher {
      * la página HTML completa que se enviará como respuesta.
      */
     public String dispatch(String subject, DataBase db) {
+        Log.analyzer("Analizando asunto: " + subject);
         try {
             ParsedCommand command = CommandParser.parse(subject);
+            Log.analyzer(
+                "Comando detectado: " + command.name() +
+                " | parámetros: " + command.paramCount()
+            );
             CommandHandler handler = handlers.get(
                 command.name().toUpperCase(Locale.ROOT)
             );
             if (handler == null) {
+                Log.analyzer("Comando no registrado: " + command.name());
                 return HtmlBuilder.page(
                     "Comando desconocido",
                     HtmlBuilder.error(
@@ -53,10 +59,13 @@ public final class CommandDispatcher {
                 );
             }
             String body;
+            long start = System.nanoTime();
             try {
                 body = handler.handle(command, db);
             } catch (Exception e) {
-                Log.error("Error al ejecutar " + command.name(), e);
+                Log.analyzerError(
+                    "Error al ejecutar " + command.name() + ": " + e.getMessage()
+                );
                 return HtmlBuilder.page(
                     "Error de ejecución",
                     HtmlBuilder.error(
@@ -64,9 +73,15 @@ public final class CommandDispatcher {
                     )
                 );
             }
+            long millis = (System.nanoTime() - start) / 1_000_000;
+            Log.analyzer(
+                "Comando " + command.name() + " ejecutado en " + millis + " ms"
+            );
             return HtmlBuilder.page(command.name(), body == null ? "" : body);
         } catch (CommandParser.ParseException | Lexer.LexException e) {
-            Log.error("Formato de asunto inválido: " + subject + " → " + e.getMessage());
+            Log.analyzerError(
+                "Formato de asunto inválido: " + subject + " → " + e.getMessage()
+            );
             return HtmlBuilder.page(
                 "Error de sintaxis",
                 HtmlBuilder.error("Formato inválido: " + e.getMessage()) + helpBody()

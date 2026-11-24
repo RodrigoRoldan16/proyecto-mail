@@ -17,6 +17,12 @@ public class App {
         //     return HtmlBuilder.table(result);
         // });
         // dispatcher.register("AYUDA", (command, db) -> dispatcher.helpBody());
+        Log.info(
+            "Iniciando " + config.appName +
+            " | POP3 " + config.mailHost + ":" + config.pop3Port +
+            " | SMTP " + config.mailHost + ":" + config.smtpPort +
+            " | PostgreSQL " + config.dbUrl
+        );
         Log.info("Comandos registrados: " + dispatcher.commandNames());
 
         MailProcessor processor = new MailProcessor(config, dispatcher);

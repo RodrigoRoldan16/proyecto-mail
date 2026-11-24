@@ -27,8 +27,18 @@ public class DataBase {
     }
 
     public void connect() throws SQLException {
-        connection = DriverManager.getConnection(url, user, password);
-        Log.info("Conexión exitosa a PostgreSQL: " + url);
+        Log.connection(
+            "Conectando a PostgreSQL en " + url + " (usuario " + user + ") ..."
+        );
+        try {
+            connection = DriverManager.getConnection(url, user, password);
+            Log.connection("Conexión exitosa a PostgreSQL (" + url + ")");
+        } catch (SQLException e) {
+            Log.connectionError(
+                "Error al conectar a PostgreSQL (" + url + "): " + e.getMessage(), e
+            );
+            throw e;
+        }
     }
 
     public boolean isConnected() {
@@ -97,7 +107,7 @@ public class DataBase {
         try {
             if (connection != null && !connection.isClosed()) {
                 connection.close();
-                Log.info("Conexión a PostgreSQL cerrada");
+                Log.connection("Conexión a PostgreSQL cerrada");
             }
         } catch (SQLException e) {
             Log.error("Error al cerrar la conexión", e);

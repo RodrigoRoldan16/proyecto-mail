@@ -24,6 +24,7 @@ public class SocketServer {
     public SocketServer(String host, int port) {
         this.host = host;
         this.port = port;
+        Log.connection("Conectando a " + host + ":" + port + " ...");
         try {
             socket = new Socket(host, port);
             reader = new BufferedReader(
@@ -33,8 +34,11 @@ public class SocketServer {
                 socket.getOutputStream(), StandardCharsets.UTF_8
             );
             greeting = reader.readLine();
-            Log.info("Conectado a " + host + ":" + port + " → " + greeting);
+            Log.connection("Conectado a " + host + ":" + port + " | saludo: " + greeting);
         } catch (IOException e) {
+            Log.connectionError(
+                "Error al conectar a " + host + ":" + port + ": " + e.getMessage(), e
+            );
             throw new IllegalStateException(
                 "No se pudo conectar a " + host + ":" + port, e
             );
@@ -117,5 +121,6 @@ public class SocketServer {
         try {
             if (socket != null && !socket.isClosed()) socket.close();
         } catch (IOException e) { Log.error("Error al cerrar socket", e); }
+        Log.connection("Conexión cerrada con " + host + ":" + port);
     }
 }
