@@ -59,8 +59,8 @@ public final class Config {
             get("MAIL_USER", "grupoXXsa"),
             get("MAIL_PASSWORD", "CAMBIAR"),
             get("MAIL_FROM", "grupoXXsa@tecnoweb.org.bo"),
-            get("DB_URL", "jdbc:postgresql://db.tecnoweb.org.bo:5432/db_grupoXXsa"),
-            get("DB_USER", "grupoXXsa"),
+            get("DB_URL", "jdbc:postgresql://localhost:5432/laravel"),
+            get("DB_USER", "postgres"),
             get("DB_PASSWORD", "CAMBIAR"),
             getLong("POLL_INTERVAL_MS", 15_000L),
             getBool("DELETE_AFTER_PROCESSING", true)
