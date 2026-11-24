@@ -24,6 +24,7 @@ COMANDO  := [A-Za-z_][A-Za-z0-9_]*
 | `CommandDispatcher.helpBody` / `helpFor` | HTML de ayuda general / por comando | Comandos `AYUDA` y `HELP` |
 | `DataBase.query` | `SqlResult query(String sql, Object... params)` | Consultas SELECT |
 | `DataBase.update` | `int update(String sql, Object... params)` | INSERT/UPDATE/DELETE |
+| `DataBase.transaction` | `<T> T transaction(SqlFunction<T> work)` | Operaciones que abarcan varias sentencias |
 | `HtmlBuilder` | `page/error/success/info/table/detailTable`, `setTheme`, `setHighContrast`, `setCommandMailbox`, `commandLink` | Dar formato a la respuesta, aplicar el tema y crear enlaces `mailto:` |
 | `Config` | variables de entorno | Cambiar hosts, puertos, intervalos |
 
@@ -46,7 +47,9 @@ ni `SocketServer` para añadir comandos: la comunicación y la ejecución son ge
 - `SMTPSend`: `send` y `sendWithAttachment`. Verifica códigos SMTP y cierra la conexión.
   `MailProcessor` usa el segundo cuando `CommandResult.attachments()` no está vacío.
 - `SocketServer`: E/S por líneas UTF-8, dot-stuffing y respuestas multilinea.
-- `DataBase`: `connect`, `isConnected`, `query`, `update`, `close`. Sin SQL propio.
+- `DataBase`: `connect`, `isConnected`, `query`, `update`, `transaction`, `close`. Sin SQL propio.
+  `transaction` desactiva `autoCommit`, confirma al terminar y revierte ante
+  `SQLException` o `RuntimeException`, restaurando el modo anterior.
 
 ## Diseño de un nuevo sistema
 
@@ -135,6 +138,40 @@ Detalles de implementación:
 - Las validaciones lanzan `IllegalArgumentException`; `CommandDispatcher` las
   convierte en un correo «Error de validación» sin registrar traza de error.
 
+## CU3: citas, consultas y odontograma FDI
+
+`Cu3Commands` trabaja sobre `appointments`, `consultations` y
+`odontogram_entries`. Doce comandos en tres categorías de ayuda:
+
+| Categoría | Comandos | Tabla principal |
+|---|---|---|
+| Citas | `LISCIT`, `INSCIT`, `UPDCIT`, `DELCIT` | `appointments` |
+| Consultas | `LISCON`, `VERCON`, `INSCON`, `UPDCON` | `consultations` |
+| Odontograma | `REGODO`, `VERODO`, `UPDODO`, `DELODO` | `odontogram_entries` |
+
+Detalles de implementación:
+
+- `LISCIT` y `LISCON` aceptan un filtro de día o tres parámetros
+  (`"doctor_id"`, id, fecha). El id viaja ligado como `long`; la fecha se valida
+  con `ReportData.date` y se convierte a `Timestamp` para el rango del día.
+- `INSCIT` comprueba primero que existan paciente y doctor y después descarta
+  solapes con citas activas del mismo doctor **o** del mismo paciente. Repite la
+  comprobación dentro de `DataBase.transaction` antes del `INSERT` para cerrar
+  la ventana de carrera.
+- `INSCON` lee `patient_id` y `doctor_id` de la cita, calcula el siguiente
+  `CON-####` con `MAX+1`, inserta la consulta y pone la cita `atendida` en la
+  misma transacción. Rechaza citas canceladas, inasistentes y duplicados.
+- `REGODO` exige consulta abierta; `UPDODO` y `DELODO` operan por id de hallazgo.
+  Los nombres de columna de los `UPD*` se comparan con listas blancas y los
+  valores se normalizan antes de ligarlos.
+- `OdontogramaHtml.render` recibe un `SqlResult` con `tooth`, `surface`,
+  `condition` y `notes`. Ordena la arcada superior como `18..11 | 21..28` y la
+  inferior como `48..41 | 31..38`, marca cada pieza con la abreviatura de su
+  condición (`S`, `C`, `O`, `COR`, `X`, `END`, `IMP`), añade leyenda y detalle por
+  cara. El HTML se escapa con `HtmlBuilder.escapeHtml`.
+- El CSS del odontograma usa los tokens existentes (`--border`, `--muted`,
+  `--muted-foreground`) y tiene variantes para `data-theme='dark'`.
+
 ## CU7 (solo lectura): auditoría e indicadores
 
 `Cu7Commands` no escribe en la base: solo consulta `activity_log` y reutiliza
@@ -204,7 +241,10 @@ los atributos `data-segment`, `data-theme` y `data-contrast` en `<html>`.
 Cada `register(nombre, categoría, uso, descripción, handler)` almacena un
 `CommandInfo`. Las sobrecargas sin categoría usan `General`. `helpBody()` agrupa
 los comandos por categoría en un `LinkedHashMap` (orden de registro) y emite un
-`<h3>` con una tabla por cada una; `helpFor(nombre)` añade la categoría al detalle:
+`<h3>` con una tabla por cada una; `helpFor(nombre)` añade la categoría al detalle.
+El orden actual es: Usuarios, Pacientes, Citas, Consultas, Odontograma,
+Especialidades, Doctores, Horarios y agenda, Auditoría, Indicadores, Reportes,
+Exportación y Ayuda:
 
 ```text
 AYUDA            → tablas por categoría: comando, uso y descripción

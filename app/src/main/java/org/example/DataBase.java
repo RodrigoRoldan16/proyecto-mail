@@ -72,6 +72,33 @@ public class DataBase {
         }
     }
 
+    /** Trabajo que se ejecuta dentro de una transacción sobre la misma conexión. */
+    @FunctionalInterface
+    public interface SqlFunction<T> {
+        T apply() throws SQLException;
+    }
+
+    /**
+     * Ejecuta {@code work} en una transacción: confirma al terminar y revierte
+     * ante cualquier SQLException o RuntimeException. Restaura el modo
+     * autoCommit posterior.
+     */
+    public <T> T transaction(SqlFunction<T> work) throws SQLException {
+        ensureConnected();
+        boolean autoCommit = connection.getAutoCommit();
+        if (autoCommit) connection.setAutoCommit(false);
+        try {
+            T result = work.apply();
+            if (autoCommit) connection.commit();
+            return result;
+        } catch (SQLException | RuntimeException e) {
+            if (autoCommit) connection.rollback();
+            throw e;
+        } finally {
+            if (autoCommit) connection.setAutoCommit(true);
+        }
+    }
+
     private void bind(PreparedStatement statement, Object... params) throws SQLException {
         for (int i = 0; i < params.length; i++) {
             statement.setObject(i + 1, params[i]);

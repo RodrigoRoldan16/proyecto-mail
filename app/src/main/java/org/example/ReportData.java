@@ -32,6 +32,11 @@ final class ReportData {
         }
     }
 
+    /** Rango de un solo día, útil para filtros de fecha sin rango explícito. */
+    static Range rangeFromDate(LocalDate day) {
+        return new Range(day, day);
+    }
+
     /** Valida cantidad de parámetros, fechas ISO y el máximo de 366 días. */
     static Range range(ParsedCommand command, int expected, int offset) {
         if (command.paramCount() != expected) {

@@ -187,7 +187,8 @@ La imagen solo enumera los CU; el detalle siguiente propone actores, flujo y val
 1. `INSCIT` agenda una cita validando horario y solapamiento (`scheduled_at`, `duration_minutes`).
 2. Al atenderse, `INSCON["appointment_id",...]` crea la consulta (deriva `patient_id`/`doctor_id` de la cita), genera `code` (`CON-0001`) y marca la cita `atendida`.
 3. `REGODO` registra hallazgos por pieza y cara.
-4. `VERODO["consultation_id"]` devuelve una tabla agrupada por cuadrante con estados.
+4. `VERODO["consultation_id"]` devuelve el odontograma HTML en notación FDI, con
+   las dos arcadas, abreviaturas por pieza, leyenda y detalle por cara.
 
 **Validaciones:** cita existente y no cancelada; una consulta por cita; pieza FDI válida (11–48); `surface` en `{oclusal, mesial, distal, vestibular, lingual, palatina}` (puede ser vacía para `sano`); `condition` del catálogo; `consulted_at` no futura; al cerrar la consulta no se agregan hallazgos.
 
@@ -195,11 +196,11 @@ La imagen solo enumera los CU; el detalle siguiente propone actores, flujo y val
 
 | Comando | Parámetros | Permiso |
 |---|---|---|
-| `LISCIT["fecha"]` / `LISCIT["doctor_id","fecha"]` | filtros | `appointments.view` |
+| `LISCIT["fecha"]` / `LISCIT["doctor_id","id","fecha"]` | filtros | `appointments.view` |
 | `INSCIT["patient_id","doctor_id","scheduled_at","duration_minutes","reason"]` | 5 | `appointments.create` |
 | `UPDCIT["id","campo","valor",...]` | `status`, `scheduled_at`, `notes` | `appointments.update` |
 | `DELCIT["id"]` | id → `cancelada` | `appointments.delete` |
-| `LISCON["patient_id"]` / `LISCON["doctor_id","fecha"]` | filtros | `consultations.view` |
+| `LISCON["patient_id"]` / `LISCON["doctor_id","id","fecha"]` | filtros | `consultations.view` |
 | `VERCON["id"]` | id | `consultations.view` |
 | `INSCON["appointment_id","reason","diagnosis","observations"]` | 4 | `consultations.create` |
 | `UPDCON["id","campo","valor",...]` | `status`, `diagnosis`, `observations` | `consultations.update` |
@@ -208,7 +209,8 @@ La imagen solo enumera los CU; el detalle siguiente propone actores, flujo y val
 | `UPDODO["id","campo","valor",...]` | `condition`, `surface`, `notes` | `odontogram.manage` |
 | `DELODO["id"]` | id | `odontogram.manage` |
 
-**Entregable adicional:** `OdontogramaHtml` con tabla por cuadrante y leyenda de estados.
+**Entregable adicional:** `OdontogramaHtml` con arcadas FDI (`18..11 | 21..28` y
+`48..41 | 31..38`), abreviaturas por condición, leyenda y detalle por pieza/cara.
 
 ---
 

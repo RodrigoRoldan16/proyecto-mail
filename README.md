@@ -117,6 +117,56 @@ Cuerpo:    (vacío)
 Respuesta: tabla con cada franja del miércoles, indicando `libre` u `ocupado`,
 el paciente y el motivo de la cita.
 
+### CU3: citas, consultas y odontograma FDI
+
+`Cu3Commands.java` implementa el ciclo completo de citas, consultas y odontograma.
+Se registra en `App.main` con `Cu3Commands.register(dispatcher, config.maxRows)`.
+Todavía no hay autorización por rol.
+
+| Comando | Parámetros | Descripción |
+|---|---|---|
+| `LISCIT["fecha"]` | 1 | Citas de un día |
+| `LISCIT["doctor_id","3","2026-11-20"]` | 3 | Citas de un doctor en un día |
+| `INSCIT["patient_id","doctor_id","YYYY-MM-DD HH:MM","minutos","motivo"]` | 5 | Agenda una cita; valida solapes del doctor y del paciente |
+| `UPDCIT["id","campo","valor",...]` | id + pares | Actualiza `status`, `scheduled_at`, `duration_minutes`, `reason` o `notes` |
+| `DELCIT["id"]` | id | Cancela la cita (baja lógica a `cancelada`) |
+| `LISCON["patient_id"]` | 1 | Consultas del paciente |
+| `LISCON["doctor_id","3","2026-11-20"]` | 3 | Consultas de un doctor en un día |
+| `VERCON["id"]` | id | Detalle de la consulta con su odontograma |
+| `INSCON["appointment_id","motivo","diagnóstico","observaciones"]` | 4 | Crea la consulta desde la cita y la marca `atendida` |
+| `UPDCON["id","campo","valor",...]` | id + pares | Actualiza `status`, `consulted_at`, `reason`, `diagnosis` u `observations` |
+| `REGODO["consultation_id","tooth","surface","condition","notes"]` | 5 | Registra un hallazgo en una consulta abierta |
+| `VERODO["consultation_id"]` | id | Odontograma FDI completo de la consulta |
+| `UPDODO["id","campo","valor",...]` | id + pares | Actualiza `condition`, `surface` o `notes` de un hallazgo |
+| `DELODO["id"]` | id | Elimina un hallazgo |
+
+Reglas:
+
+- El filtro por doctor usa **tres parámetros**: `"doctor_id"`, el id y la fecha.
+  Con dos parámetros se responde «Error de validación».
+- Estados de cita: `programada`, `confirmada`, `atendida`, `no_asistio`, `cancelada`.
+  Estados de consulta: `abierta`, `cerrada`. No se pueden agregar hallazgos a una
+  consulta cerrada.
+- Caras: `oclusal`, `mesial`, `distal`, `vestibular`, `lingual`, `palatina`
+  (también se admite vacía). Condiciones: `sano`, `caries`, `obturado`, `corona`,
+  `ausente`, `endodoncia`, `implante`. La pieza FDI va de `11` a `48`.
+- `INSCON` deriva paciente y doctor de la cita, genera `CON-0001` con `MAX+1`,
+  inserta la consulta y marca la cita atendida dentro de una transacción.
+  `DataBase.transaction` confirma o revierte y restaura `autoCommit`.
+- Los campos de `UPD*` se validan contra listas blancas antes de construir el SQL.
+
+El odontograma se genera en **notación FDI estándar** con `OdontogramaHtml`:
+arcada superior `18 17 16 15 14 13 12 11 | 21 22 ... 28` e inferior
+`48 47 46 45 44 43 42 41 | 31 32 ... 38`, abreviaturas por pieza, leyenda de
+condiciones y detalle por pieza/cara. Los colores y la tipografía salen de los
+mismos tokens que el resto de correos.
+
+Ejemplo:
+
+```text
+Asunto: VERODO["1"]
+```
+
 ### CU7 (solo lectura): auditoría e indicadores
 
 `Cu7Commands.java` consulta `activity_log` y reutiliza las agregaciones de
@@ -199,8 +249,8 @@ Asunto: HELP["AGENDA"]
 La ayuda se genera desde los metadatos que cada comando registra con
 `dispatcher.register(nombre, categoría, uso, descripción, handler)`, así que
 nunca queda desactualizada. Las categorías usadas son: Usuarios, Pacientes,
-Especialidades, Doctores, Horarios y agenda, Auditoría, Indicadores, Reportes,
-Exportación y Ayuda.
+Citas, Consultas, Odontograma, Especialidades, Doctores, Horarios y agenda,
+Auditoría, Indicadores, Reportes, Exportación y Ayuda.
 
 **Clic para redactar:** el nombre y el uso de cada comando son enlaces
 `mailto:` al buzón configurado en `MAIL_FROM`, con el `subject` rellenado con
@@ -219,6 +269,8 @@ general.
 | `App.java` | Arranque; aquí se registran los comandos del sistema |
 | `Cu1Commands.java` | CU1 (solo lectura): consulta de usuarios y pacientes |
 | `Cu2Commands.java` | CU2: especialidades, doctores, horarios y agenda |
+| `Cu3Commands.java` | CU3: citas, consultas y odontograma FDI |
+| `OdontogramaHtml.java` | Renderizador FDI del odontograma (arcadas, leyenda y detalle) |
 | `Cu7Commands.java` | CU7 (solo lectura): auditoría e indicadores |
 | `Cu8Commands.java` | CU8: reportes agregados y exportación CSV |
 | `ReportData.java` | Consultas agregadas y validación de rangos compartidas por CU7/CU8 |

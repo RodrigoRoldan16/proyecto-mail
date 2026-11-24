@@ -231,6 +231,58 @@ th {
 
 tbody tr:last-child td { border-bottom: 0; }
 
+/* Odontograma FDI: dos arcadas y leyenda de condiciones. */
+table.odo { margin: 10px 0 18px; table-layout: fixed; }
+table.odo caption {
+  caption-side: top;
+  padding: 4px 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+table.odo th, table.odo td {
+  padding: 5px 2px;
+  text-align: center;
+  vertical-align: middle;
+  font-size: 11px;
+  border: 1px solid var(--border, #e5e5e5);
+}
+table.odo thead tr:first-child th {
+  background: transparent;
+  color: var(--muted-foreground, #737373);
+  white-space: normal;
+}
+table.odo .odo-num { font-weight: 600; }
+table.odo .odo-tooth {
+  height: 34px;
+  font-weight: 700;
+  font-size: 12px;
+  border-radius: 4px;
+}
+.odo-none { background: var(--muted, #f5f5f5); color: var(--muted-foreground, #a3a3a3); }
+.odo-sano { background: #ecfdf5; color: #047857; }
+.odo-caries { background: #fef2f2; color: #b91c1c; }
+.odo-obturado { background: #eff6ff; color: #1d4ed8; }
+.odo-corona { background: #fefce8; color: #a16207; }
+.odo-ausente { background: #f5f5f5; color: #737373; }
+.odo-endodoncia { background: #f5f3ff; color: #6d28d9; }
+.odo-implante { background: #f0fdfa; color: #0f766e; }
+.odo-legend { font-size: 11px; color: var(--muted-foreground, #737373); line-height: 1.8; }
+.odo-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  border: 1px solid var(--border, #e5e5e5);
+}
+[data-theme='dark'] .odo-none,
+[data-theme='dark'] .odo-ausente { background: #262626; color: #a3a3a3; }
+[data-theme='dark'] .odo-sano { background: #052e25; color: #6ee7b7; }
+[data-theme='dark'] .odo-caries { background: #2a1214; color: #fca5a5; }
+[data-theme='dark'] .odo-obturado { background: #0c1f3d; color: #93c5fd; }
+[data-theme='dark'] .odo-corona { background: #2c2008; color: #fde68a; }
+[data-theme='dark'] .odo-endodoncia { background: #2e1065; color: #c4b5fd; }
+[data-theme='dark'] .odo-implante { background: #134e4a; color: #5eead4; }
+
 td.empty {
   text-align: center;
   color: var(--muted-foreground, #737373);
