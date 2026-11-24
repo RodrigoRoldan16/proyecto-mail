@@ -282,6 +282,15 @@ code {
 
 a { color: var(--primary, #171717); }
 
+/* Los comandos de la ayuda son enlaces mailto: se subrayan para que se vea que se pueden pulsar. */
+a code {
+  background: transparent;
+  color: var(--primary, #171717);
+  padding: 0;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

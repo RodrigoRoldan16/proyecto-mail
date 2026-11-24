@@ -1,5 +1,6 @@
 package org.example;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -35,17 +36,18 @@ public final class CommandDispatcher {
         CommandResult handle(ParsedCommand command, DataBase db) throws Exception;
     }
 
-    /** Metadatos de un comando: nombre, uso y descripción para la ayuda. */
+    /** Metadatos de un comando: categoría, uso y descripción para la ayuda. */
     public record CommandInfo(
-        String name, String usage, String description,
+        String name, String usage, String description, String category,
         CommandHandler handler, AttachmentHandler attachmentHandler
     ) {}
 
+    private static final String DEFAULT_CATEGORY = "General";
     private final Map<String, CommandInfo> commands = new LinkedHashMap<>();
 
-    /** Registra un comando sin descripción para la ayuda. */
+    /** Registra un comando sin metadatos de ayuda. */
     public CommandDispatcher register(String name, CommandHandler handler) {
-        return register(name, null, null, handler);
+        return register(name, DEFAULT_CATEGORY, null, null, handler);
     }
 
     /**
@@ -54,6 +56,14 @@ public final class CommandDispatcher {
      */
     public CommandDispatcher register(
         String name, String usage, String description, CommandHandler handler
+    ) {
+        return register(name, DEFAULT_CATEGORY, usage, description, handler);
+    }
+
+    /** Registra un comando indicando la categoría bajo la que aparece en la ayuda. */
+    public CommandDispatcher register(
+        String name, String category, String usage, String description,
+        CommandHandler handler
     ) {
         if (name == null || name.isBlank()) {
             throw new IllegalArgumentException("El nombre del comando no puede estar vacío");
@@ -66,6 +76,7 @@ public final class CommandDispatcher {
             key,
             usage == null || usage.isBlank() ? key : usage.trim(),
             description == null ? "" : description.trim(),
+            category == null || category.isBlank() ? DEFAULT_CATEGORY : category.trim(),
             handler,
             null
         ));
@@ -76,6 +87,14 @@ public final class CommandDispatcher {
     public CommandDispatcher registerWithAttachment(
         String name, String usage, String description, AttachmentHandler handler
     ) {
+        return registerWithAttachment(name, DEFAULT_CATEGORY, usage, description, handler);
+    }
+
+    /** Registra un comando con adjuntos dentro de una categoría de la ayuda. */
+    public CommandDispatcher registerWithAttachment(
+        String name, String category, String usage, String description,
+        AttachmentHandler handler
+    ) {
         if (name == null || name.isBlank()) {
             throw new IllegalArgumentException("El nombre del comando no puede estar vacío");
         }
@@ -87,6 +106,7 @@ public final class CommandDispatcher {
             key,
             usage == null || usage.isBlank() ? key : usage.trim(),
             description == null ? "" : description.trim(),
+            category == null || category.isBlank() ? DEFAULT_CATEGORY : category.trim(),
             null,
             handler
         ));
@@ -193,20 +213,31 @@ public final class CommandDispatcher {
         body.append("<p>Escribe el comando en el <strong>asunto</strong> del correo, ")
             .append("con los parámetros entre corchetes y comillas dobles. ")
             .append("Ejemplo: <code>LISESP[\"*\"]</code>.</p>\n");
-        body.append("<p>Para el detalle de un comando envía ")
-            .append("<code>AYUDA[\"COMANDO\"]</code>.</p>\n");
-        body.append("<table>\n<thead><tr><th>Comando</th><th>Uso</th>")
-            .append("<th>Descripción</th></tr></thead>\n<tbody>\n");
+        body.append("<p><strong>Pulsa un comando</strong> para abrir un correo ")
+            .append("con el asunto ya rellenado. Para ver el detalle de uno, ")
+            .append("envía AYUDA[\"COMANDO\"].</p>\n");
+
+        Map<String, List<CommandInfo>> grouped = new LinkedHashMap<>();
         for (CommandInfo info : commands.values()) {
-            body.append("<tr><td><code>")
-                .append(HtmlBuilder.escapeHtml(info.name()))
-                .append("</code></td><td><code>")
-                .append(HtmlBuilder.escapeHtml(info.usage()))
-                .append("</code></td><td>")
-                .append(HtmlBuilder.escapeHtml(info.description()))
-                .append("</td></tr>\n");
+            grouped.computeIfAbsent(info.category(), key -> new ArrayList<>()).add(info);
         }
-        return body.append("</tbody>\n</table>\n").toString();
+        for (Map.Entry<String, List<CommandInfo>> category : grouped.entrySet()) {
+            body.append("<h3>").append(HtmlBuilder.escapeHtml(category.getKey()))
+                .append("</h3>\n");
+            body.append("<table>\n<thead><tr><th>Comando</th><th>Uso</th>")
+                .append("<th>Descripción</th></tr></thead>\n<tbody>\n");
+            for (CommandInfo info : category.getValue()) {
+                body.append("<tr><td>")
+                    .append(HtmlBuilder.commandLink(info.usage(), info.name()))
+                    .append("</td><td>")
+                    .append(HtmlBuilder.commandLink(info.usage()))
+                    .append("</td><td>")
+                    .append(HtmlBuilder.escapeHtml(info.description()))
+                    .append("</td></tr>\n");
+            }
+            body.append("</tbody>\n</table>\n");
+        }
+        return body.toString();
     }
 
     /**
@@ -224,11 +255,15 @@ public final class CommandDispatcher {
             ) + helpBody();
         }
         StringBuilder body = new StringBuilder();
-        body.append(HtmlBuilder.detailTable(
-            info.name(),
-            List.of("Uso", "Descripción"),
-            List.of(info.usage(), info.description())
-        ));
+        body.append("<h3>").append(HtmlBuilder.escapeHtml(info.name())).append("</h3>\n");
+        body.append("<table>\n")
+            .append("<tr><th>Categoría</th><td>")
+            .append(HtmlBuilder.escapeHtml(info.category())).append("</td></tr>\n")
+            .append("<tr><th>Uso</th><td>")
+            .append(HtmlBuilder.commandLink(info.usage())).append("</td></tr>\n")
+            .append("<tr><th>Descripción</th><td>")
+            .append(HtmlBuilder.escapeHtml(info.description())).append("</td></tr>\n")
+            .append("</table>\n");
         return body.append(HtmlBuilder.info(
             "Envía AYUDA[\"*\"] para ver todos los comandos."
         )).toString();

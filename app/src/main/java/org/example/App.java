@@ -10,6 +10,7 @@ public class App {
         HtmlBuilder.setAppName(config.appName);
         HtmlBuilder.setTheme(config.appTheme);
         HtmlBuilder.setHighContrast(config.appHighContrast);
+        HtmlBuilder.setCommandMailbox(config.fromAddress);
 
         CommandDispatcher dispatcher = new CommandDispatcher();
         // Registra aquí los comandos del nuevo sistema, por ejemplo:

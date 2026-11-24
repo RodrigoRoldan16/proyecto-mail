@@ -1,6 +1,7 @@
 package org.example;
 
 import java.io.InputStream;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
@@ -12,6 +13,7 @@ public final class HtmlBuilder {
     private static String appName = "Sistema vía Correo";
     private static String theme = "";
     private static boolean highContrast = false;
+    private static String commandMailbox = "";
 
     private HtmlBuilder() {}
 
@@ -37,6 +39,29 @@ public final class HtmlBuilder {
     /** Activa el modo de alto contraste del tema. */
     public static void setHighContrast(boolean value) {
         highContrast = value;
+    }
+
+    /** Buzón que recibe los comandos al pulsar un enlace de la ayuda. */
+    public static void setCommandMailbox(String address) {
+        commandMailbox = address == null ? "" : address.trim();
+    }
+
+    /**
+     * Enlace que abre el correo con el asunto ya rellenado. Si no se configuró
+     * buzón, {@code mailto:} queda sin destinatario y el cliente pide uno.
+     */
+    public static String commandLink(String usage) {
+        return commandLink(usage, usage);
+    }
+
+    /** Variante con texto visible distinto al asunto (por ejemplo, el nombre). */
+    public static String commandLink(String usage, String label) {
+        String subject = usage == null ? "" : usage.trim();
+        String encoded = URLEncoder.encode(subject, StandardCharsets.UTF_8)
+            .replace("+", "%20");
+        String href = "mailto:" + commandMailbox + "?subject=" + encoded;
+        return "<a href='" + escapeHtml(href) + "'><code>" +
+            escapeHtml(label == null ? subject : label) + "</code></a>";
     }
 
     private static String loadResource(String name) {

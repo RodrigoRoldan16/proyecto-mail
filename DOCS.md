@@ -24,7 +24,7 @@ COMANDO  := [A-Za-z_][A-Za-z0-9_]*
 | `CommandDispatcher.helpBody` / `helpFor` | HTML de ayuda general / por comando | Comandos `AYUDA` y `HELP` |
 | `DataBase.query` | `SqlResult query(String sql, Object... params)` | Consultas SELECT |
 | `DataBase.update` | `int update(String sql, Object... params)` | INSERT/UPDATE/DELETE |
-| `HtmlBuilder` | `page/error/success/info/table/detailTable`, `setTheme`, `setHighContrast` | Dar formato a la respuesta y aplicar el tema |
+| `HtmlBuilder` | `page/error/success/info/table/detailTable`, `setTheme`, `setHighContrast`, `setCommandMailbox`, `commandLink` | Dar formato a la respuesta, aplicar el tema y crear enlaces `mailto:` |
 | `Config` | variables de entorno | Cambiar hosts, puertos, intervalos |
 
 No hace falta modificar `Lexer`, `CommandParser`, `MailProcessor`, `POP3`, `SMTPSend`
@@ -179,14 +179,28 @@ los atributos `data-segment`, `data-theme` y `data-contrast` en `<html>`.
 
 ## Ayuda generada
 
-Cada `register(nombre, uso, descripción, handler)` almacena un `CommandInfo`.
-`helpBody()` genera la tabla de comandos y `helpFor(nombre)` el detalle de uno:
+Cada `register(nombre, categoría, uso, descripción, handler)` almacena un
+`CommandInfo`. Las sobrecargas sin categoría usan `General`. `helpBody()` agrupa
+los comandos por categoría en un `LinkedHashMap` (orden de registro) y emite un
+`<h3>` con una tabla por cada una; `helpFor(nombre)` añade la categoría al detalle:
 
 ```text
-AYUDA            → tabla con comando, uso y descripción
-AYUDA["AGENDA"]  → detalle de AGENDA
+AYUDA            → tablas por categoría: comando, uso y descripción
+AYUDA["AGENDA"]  → detalle de AGENDA con su categoría
 HELP["INSHOR"]   → alias de AYUDA
 ```
+
+`HtmlBuilder.commandLink(usage, label)` genera los enlaces de la ayuda:
+
+```html
+<a href='mailto:grupo04cc@tecnoweb.org.bo?subject=...'><code>LISESP</code></a>
+```
+
+El asunto se codifica con `URLEncoder` y los espacios se convierten en `%20`,
+así que `LISESP["*"]` queda como
+`mailto:grupo04cc@tecnoweb.org.bo?subject=LISESP%5B%22*%22%5D`.
+`App.main` llama a `HtmlBuilder.setCommandMailbox(config.fromAddress)` para
+rellenar el destinatario; sin configurar, el `mailto:` queda sin buzón.
 
 Si el nombre no existe, `helpFor` devuelve un error seguido del listado general.
 La ayuda se construye desde el registro, por lo que no hay textos duplicados

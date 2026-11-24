@@ -164,8 +164,8 @@ o con el nombre de un comando:
 
 | Comando | Descripción |
 |---|---|
-| `AYUDA` / `AYUDA["*"]` | Tabla con todos los comandos, su uso y una descripción |
-| `AYUDA["AGENDA"]` | Uso y descripción de un comando concreto |
+| `AYUDA` / `AYUDA["*"]` | Comandos agrupados por categoría, con uso y descripción |
+| `AYUDA["AGENDA"]` | Categoría, uso y descripción de un comando concreto |
 | `HELP` / `HELP["AGENDA"]` | Alias de `AYUDA` |
 
 Ejemplos:
@@ -177,10 +177,19 @@ Asunto: HELP["AGENDA"]
 ```
 
 La ayuda se genera desde los metadatos que cada comando registra con
-`dispatcher.register(nombre, uso, descripción, handler)`, así que nunca queda
-desactualizada. Si el comando no existe, se responde con un error y el listado
-de comandos disponibles. Los correos con comandos desconocidos también incluyen
-la ayuda general.
+`dispatcher.register(nombre, categoría, uso, descripción, handler)`, así que
+nunca queda desactualizada. Las categorías usadas son: Especialidades, Doctores,
+Horarios y agenda, Auditoría, Indicadores, Reportes, Exportación y Ayuda.
+
+**Clic para redactar:** el nombre y el uso de cada comando son enlaces
+`mailto:` al buzón configurado en `MAIL_FROM`, con el `subject` rellenado con
+el comando completo. Por ejemplo, pulsar `LISESP["*"]` abre un correo hacia
+`grupo04cc@tecnoweb.org.bo` con asunto `LISESP["*"]`; el usuario solo debe
+enviarlo. El detalle de un comando (`AYUDA["COMANDO"]`) ofrece el mismo enlace.
+
+Si el comando no existe, se responde con un error y el listado de comandos
+disponibles. Los correos con comandos desconocidos también incluyen la ayuda
+general.
 
 ## Estructura
 

@@ -43,17 +43,17 @@ public final class Cu7Commands {
     public static void register(CommandDispatcher dispatcher, int maxRows) {
         Cu7Commands.maxRows = Math.max(1, maxRows);
         dispatcher
-            .register("LISAUD",
+            .register("LISAUD", "Auditoría",
                 "LISAUD[\"desde\",\"hasta\"] | LISAUD[\"*\"|\"user_id\",\"desde\",\"hasta\"]",
                 "Lista la auditoría del rango; el usuario es opcional.",
                 Cu7Commands::listAudit)
-            .register("VERAUD", "VERAUD[\"id\"]",
+            .register("VERAUD", "Auditoría", "VERAUD[\"id\"]",
                 "Detalle de un registro de auditoría, con datos sensibles enmascarados.",
                 Cu7Commands::viewAudit)
-            .register("LISIND", "LISIND[\"desde\",\"hasta\"]",
+            .register("LISIND", "Indicadores", "LISIND[\"desde\",\"hasta\"]",
                 "Indicadores del rango en una tabla de indicador/valor.",
                 Cu7Commands::listIndicators)
-            .register("REPIND", "REPIND[\"desde\",\"hasta\"]",
+            .register("REPIND", "Indicadores", "REPIND[\"desde\",\"hasta\"]",
                 "Reporte de indicadores con citas, ingresos, planes e inventario.",
                 Cu7Commands::indicatorReport);
     }

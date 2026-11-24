@@ -53,23 +53,24 @@ public final class Cu8Commands {
         Cu8Commands.maxRows = Math.max(1, maxRows);
         Cu8Commands.reportMaxRows = Math.max(1, reportMaxRows);
         dispatcher
-            .register("REPING", "REPING[\"desde\",\"hasta\"]",
+            .register("REPING", "Reportes", "REPING[\"desde\",\"hasta\"]",
                 "Ingresos confirmados por día y tipo (YYYY-MM-DD).",
                 Cu8Commands::incomeReport)
-            .register("REPPAC", "REPPAC[\"desde\",\"hasta\"]",
+            .register("REPPAC", "Reportes", "REPPAC[\"desde\",\"hasta\"]",
                 "Pacientes nuevos por día, activos y total histórico.",
                 Cu8Commands::patientReport)
-            .register("REPTRA", "REPTRA[\"desde\",\"hasta\"]",
+            .register("REPTRA", "Reportes", "REPTRA[\"desde\",\"hasta\"]",
                 "Planes de tratamiento por estado y doctor.",
                 Cu8Commands::treatmentReport)
-            .register("REPSTOCK", "REPSTOCK[\"*\"]",
+            .register("REPSTOCK", "Reportes", "REPSTOCK[\"*\"]",
                 "Stock frente al mínimo, lotes y vencimientos a 30 días.",
                 Cu8Commands::stockReport)
-            .register("REPGEN", "REPGEN[\"desde\",\"hasta\"]",
+            .register("REPGEN", "Reportes", "REPGEN[\"desde\",\"hasta\"]",
                 "Resumen ejecutivo: citas, ingresos, caja, planes e inventario.",
                 Cu8Commands::executiveReport);
         dispatcher.registerWithAttachment(
-            "EXPREP", "EXPREP[\"ingresos|pacientes|tratamientos|stock\",\"desde\",\"hasta\"]",
+            "EXPREP", "Exportación",
+            "EXPREP[\"ingresos|pacientes|tratamientos|stock\",\"desde\",\"hasta\"]",
             "Adjunta el reporte elegido como CSV UTF-8 con separador ';'.",
             Cu8Commands::exportReport
         );

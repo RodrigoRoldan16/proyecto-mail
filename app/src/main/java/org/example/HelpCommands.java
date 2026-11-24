@@ -12,9 +12,9 @@ public final class HelpCommands {
             : dispatcher.helpFor(command.params().get(0));
 
         dispatcher
-            .register("AYUDA", "AYUDA[\"*\" | \"COMANDO\"]",
+            .register("AYUDA", "Ayuda", "AYUDA[\"*\" | \"COMANDO\"]",
                 "Muestra todos los comandos o el detalle de uno.", help)
-            .register("HELP", "HELP[\"*\" | \"COMANDO\"]",
+            .register("HELP", "Ayuda", "HELP[\"*\" | \"COMANDO\"]",
                 "Alias de AYUDA.", help);
     }
 }
