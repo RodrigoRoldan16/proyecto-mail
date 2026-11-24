@@ -95,12 +95,38 @@ Cuerpo:    (vacío)
 Respuesta: tabla con cada franja del miércoles, indicando `libre` u `ocupado`,
 el paciente y el motivo de la cita.
 
+## Ayuda por correo
+
+`HelpCommands.java` registra los comandos de ayuda, disponibles sin parámetros
+o con el nombre de un comando:
+
+| Comando | Descripción |
+|---|---|
+| `AYUDA` / `AYUDA["*"]` | Tabla con todos los comandos, su uso y una descripción |
+| `AYUDA["AGENDA"]` | Uso y descripción de un comando concreto |
+| `HELP` / `HELP["AGENDA"]` | Alias de `AYUDA` |
+
+Ejemplos:
+
+```text
+Asunto: AYUDA
+Asunto: AYUDA["INSHOR"]
+Asunto: HELP["AGENDA"]
+```
+
+La ayuda se genera desde los metadatos que cada comando registra con
+`dispatcher.register(nombre, uso, descripción, handler)`, así que nunca queda
+desactualizada. Si el comando no existe, se responde con un error y el listado
+de comandos disponibles. Los correos con comandos desconocidos también incluyen
+la ayuda general.
+
 ## Estructura
 
 | Archivo | Responsabilidad |
 |---|---|
 | `App.java` | Arranque; aquí se registran los comandos del sistema |
 | `Cu2Commands.java` | CU2: especialidades, doctores, horarios y agenda |
+| `HelpCommands.java` | `AYUDA` / `HELP`, generados desde los metadatos del registro |
 | `Config.java` | Configuración por variables de entorno (sin credenciales en el código) |
 | `MailProcessor.java` | Ciclo POP3 → despacho → SMTP, cabeceras y RFC 2047 |
 | `POP3.java`, `SMTPSend.java`, `SocketServer.java` | Protocolos sobre sockets TCP, UTF-8 |

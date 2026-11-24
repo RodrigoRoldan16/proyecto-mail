@@ -19,7 +19,8 @@ COMANDO  := [A-Za-z_][A-Za-z0-9_]*
 | Componente | Contrato | Cuándo tocarlo |
 |---|---|---|
 | `CommandHandler` | `String handle(ParsedCommand, DataBase)` | Por cada comando del sistema |
-| `CommandDispatcher.register` | nombre → handler | En `App.main`, al arrancar |
+| `CommandDispatcher.register` | nombre → handler y metadatos de ayuda | En `App.main`, al arrancar |
+| `CommandDispatcher.helpBody` / `helpFor` | HTML de ayuda general / por comando | Comandos `AYUDA` y `HELP` |
 | `DataBase.query` | `SqlResult query(String sql, Object... params)` | Consultas SELECT |
 | `DataBase.update` | `int update(String sql, Object... params)` | INSERT/UPDATE/DELETE |
 | `HtmlBuilder` | `page/error/success/info/table/detailTable` | Dar formato a la respuesta |
@@ -35,7 +36,8 @@ ni `SocketServer` para añadir comandos: la comunicación y la ejecución son ge
 - `CommandParser.parse(subject)` → `ParsedCommand(nombre, List<String> params)`.
   Lanza `ParseException` si la estructura está incompleta.
 - `CommandDispatcher.dispatch(subject, db)` → HTML completo. Nunca lanza:
-  convierte errores de sintaxis, comandos desconocidos y excepciones en correos de error.
+  convierte errores de sintaxis, errores de validación, comandos desconocidos y
+  excepciones en correos de error. Los comandos desconocidos incluyen la ayuda.
 - `POP3`: `connect`, `fetchMessageIds`, `getMessageContent`, `deleteMessage`,
   `disconnect`. Verifica respuestas `+OK`.
 - `SMTPSend`: `send` y `sendWithAttachment`. Verifica códigos SMTP y cierra la conexión.
@@ -106,6 +108,21 @@ Detalles de implementación:
 - Las bajas son lógicas (`active=false`) para no perder referencias históricas.
 - Las validaciones lanzan `IllegalArgumentException`; `CommandDispatcher` las
   convierte en un correo «Error de validación» sin registrar traza de error.
+
+## Ayuda generada
+
+Cada `register(nombre, uso, descripción, handler)` almacena un `CommandInfo`.
+`helpBody()` genera la tabla de comandos y `helpFor(nombre)` el detalle de uno:
+
+```text
+AYUDA            → tabla con comando, uso y descripción
+AYUDA["AGENDA"]  → detalle de AGENDA
+HELP["INSHOR"]   → alias de AYUDA
+```
+
+Si el nombre no existe, `helpFor` devuelve un error seguido del listado general.
+La ayuda se construye desde el registro, por lo que no hay textos duplicados
+que mantener a mano.
 
 ## Notas
 

@@ -2,6 +2,7 @@ package org.example;
 
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -15,23 +16,44 @@ import java.util.Set;
  */
 public final class CommandDispatcher {
 
-    private final Map<String, CommandHandler> handlers = new LinkedHashMap<>();
+    /** Metadatos de un comando: nombre, uso y descripción para la ayuda. */
+    public record CommandInfo(
+        String name, String usage, String description, CommandHandler handler
+    ) {}
 
-    /** Registra un comando (no distingue mayúsculas/minúsculas). */
+    private final Map<String, CommandInfo> commands = new LinkedHashMap<>();
+
+    /** Registra un comando sin descripción para la ayuda. */
     public CommandDispatcher register(String name, CommandHandler handler) {
+        return register(name, null, null, handler);
+    }
+
+    /**
+     * Registra un comando con su uso y descripción (no distingue
+     * mayúsculas/minúsculas). La ayuda se genera con estos datos.
+     */
+    public CommandDispatcher register(
+        String name, String usage, String description, CommandHandler handler
+    ) {
         if (name == null || name.isBlank()) {
             throw new IllegalArgumentException("El nombre del comando no puede estar vacío");
         }
         if (handler == null) {
             throw new IllegalArgumentException("El handler no puede ser nulo");
         }
-        handlers.put(name.trim().toUpperCase(Locale.ROOT), handler);
+        String key = name.trim().toUpperCase(Locale.ROOT);
+        commands.put(key, new CommandInfo(
+            key,
+            usage == null || usage.isBlank() ? key : usage.trim(),
+            description == null ? "" : description.trim(),
+            handler
+        ));
         return this;
     }
 
     /** Nombres de comandos registrados, en orden de registro. */
     public Set<String> commandNames() {
-        return Collections.unmodifiableSet(handlers.keySet());
+        return Collections.unmodifiableSet(commands.keySet());
     }
 
     /**
@@ -46,10 +68,10 @@ public final class CommandDispatcher {
                 "Comando detectado: " + command.name() +
                 " | parámetros: " + command.paramCount()
             );
-            CommandHandler handler = handlers.get(
+            CommandInfo info = commands.get(
                 command.name().toUpperCase(Locale.ROOT)
             );
-            if (handler == null) {
+            if (info == null) {
                 Log.analyzer("Comando no registrado: " + command.name());
                 return HtmlBuilder.page(
                     "Comando desconocido",
@@ -61,7 +83,7 @@ public final class CommandDispatcher {
             String body;
             long start = System.nanoTime();
             try {
-                body = handler.handle(command, db);
+                body = info.handler().handle(command, db);
             } catch (IllegalArgumentException e) {
                 Log.analyzerError(
                     "Validación fallida en " + command.name() + ": " + e.getMessage()
@@ -104,16 +126,53 @@ public final class CommandDispatcher {
 
     /** Fragmento de ayuda para usar dentro del cuerpo de cualquier respuesta. */
     public String helpBody() {
-        if (handlers.isEmpty()) {
+        if (commands.isEmpty()) {
             return HtmlBuilder.info(
                 "No hay comandos registrados. Regístralos con dispatcher.register(...)."
             );
         }
-        StringBuilder body = new StringBuilder("<h3>Comandos disponibles</h3>\n<ul>\n");
-        for (String name : handlers.keySet()) {
-            body.append("<li><code>").append(HtmlBuilder.escapeHtml(name))
-                .append("[\"param1\",\"param2\",...]</code></li>\n");
+        StringBuilder body = new StringBuilder();
+        body.append("<p>Escribe el comando en el <strong>asunto</strong> del correo, ")
+            .append("con los parámetros entre corchetes y comillas dobles. ")
+            .append("Ejemplo: <code>LISESP[\"*\"]</code>.</p>\n");
+        body.append("<p>Para el detalle de un comando envía ")
+            .append("<code>AYUDA[\"COMANDO\"]</code>.</p>\n");
+        body.append("<table>\n<thead><tr><th>Comando</th><th>Uso</th>")
+            .append("<th>Descripción</th></tr></thead>\n<tbody>\n");
+        for (CommandInfo info : commands.values()) {
+            body.append("<tr><td><code>")
+                .append(HtmlBuilder.escapeHtml(info.name()))
+                .append("</code></td><td><code>")
+                .append(HtmlBuilder.escapeHtml(info.usage()))
+                .append("</code></td><td>")
+                .append(HtmlBuilder.escapeHtml(info.description()))
+                .append("</td></tr>\n");
         }
-        return body.append("</ul>\n").toString();
+        return body.append("</tbody>\n</table>\n").toString();
+    }
+
+    /**
+     * Detalle de un comando concreto. Si no existe, devuelve un error con
+     * los nombres disponibles.
+     */
+    public String helpFor(String name) {
+        if (name == null || name.isBlank() || "*".equals(name.trim())) {
+            return helpBody();
+        }
+        CommandInfo info = commands.get(name.trim().toUpperCase(Locale.ROOT));
+        if (info == null) {
+            return HtmlBuilder.error(
+                "El comando \"" + name.trim() + "\" no existe"
+            ) + helpBody();
+        }
+        StringBuilder body = new StringBuilder();
+        body.append(HtmlBuilder.detailTable(
+            info.name(),
+            List.of("Uso", "Descripción"),
+            List.of(info.usage(), info.description())
+        ));
+        return body.append(HtmlBuilder.info(
+            "Envía AYUDA[\"*\"] para ver todos los comandos."
+        )).toString();
     }
 }

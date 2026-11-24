@@ -21,6 +21,9 @@ public class App {
         // CU2: especialidades, doctores, horarios y agenda.
         Cu2Commands.register(dispatcher);
 
+        // Ayuda: AYUDA["*"] o AYUDA["COMANDO"] (HELP es alias).
+        HelpCommands.register(dispatcher);
+
         Log.info(
             "Iniciando " + config.appName +
             " | POP3 " + config.mailHost + ":" + config.pop3Port +

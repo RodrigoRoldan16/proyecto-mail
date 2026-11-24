@@ -51,19 +51,47 @@ public final class Cu2Commands {
     /** Registra todos los comandos de CU2 en el despachador. */
     public static void register(CommandDispatcher dispatcher) {
         dispatcher
-            .register("LISESP", Cu2Commands::listSpecialties)
-            .register("INSESP", Cu2Commands::insertSpecialty)
-            .register("UPDESP", Cu2Commands::updateSpecialty)
-            .register("DELESP", Cu2Commands::deleteSpecialty)
-            .register("LISDOC", Cu2Commands::listDoctors)
-            .register("VERDOC", Cu2Commands::viewDoctor)
-            .register("INSDOC", Cu2Commands::insertDoctor)
-            .register("UPDDOC", Cu2Commands::updateDoctor)
-            .register("LISHOR", Cu2Commands::listSchedules)
-            .register("INSHOR", Cu2Commands::insertSchedule)
-            .register("UPDHOR", Cu2Commands::updateSchedule)
-            .register("DELHOR", Cu2Commands::deleteSchedule)
-            .register("AGENDA", Cu2Commands::agenda);
+            .register("LISESP", "LISESP[\"*\" | \"texto\"]",
+                "Lista especialidades; el filtro es opcional.",
+                Cu2Commands::listSpecialties)
+            .register("INSESP", "INSESP[\"nombre\",\"descripción\",\"color\"]",
+                "Crea una especialidad; el nombre es único.",
+                Cu2Commands::insertSpecialty)
+            .register("UPDESP", "UPDESP[\"id\",\"campo\",\"valor\",...]",
+                "Actualiza name, description, color o active.",
+                Cu2Commands::updateSpecialty)
+            .register("DELESP", "DELESP[\"id\"]",
+                "Desactiva una especialidad (baja lógica).",
+                Cu2Commands::deleteSpecialty)
+            .register("LISDOC", "LISDOC[\"*\" | \"texto\"]",
+                "Lista doctores con su especialidad; el filtro es opcional.",
+                Cu2Commands::listDoctors)
+            .register("VERDOC", "VERDOC[\"id\"]",
+                "Muestra el detalle de un doctor.",
+                Cu2Commands::viewDoctor)
+            .register("INSDOC",
+                "INSDOC[\"user_id\",\"specialty_id\",\"matrícula\",\"comisión\",\"color\",\"notas\"]",
+                "Crea el perfil de doctor para un usuario existente.",
+                Cu2Commands::insertDoctor)
+            .register("UPDDOC", "UPDDOC[\"id\",\"campo\",\"valor\",...]",
+                "Actualiza specialty_id, license_number, hire_date, commission_rate, color, notes o active.",
+                Cu2Commands::updateDoctor)
+            .register("LISHOR", "LISHOR[\"doctor_id\"]",
+                "Lista los horarios de un doctor.",
+                Cu2Commands::listSchedules)
+            .register("INSHOR",
+                "INSHOR[\"doctor_id\",\"weekday\",\"inicio\",\"fin\",\"slot_minutes\",\"consultorio\"]",
+                "Crea un bloque de horario; weekday 1-7 y horas HH:MM.",
+                Cu2Commands::insertSchedule)
+            .register("UPDHOR", "UPDHOR[\"id\",\"campo\",\"valor\",...]",
+                "Actualiza cualquier campo de un horario.",
+                Cu2Commands::updateSchedule)
+            .register("DELHOR", "DELHOR[\"id\"]",
+                "Desactiva un horario (baja lógica).",
+                Cu2Commands::deleteSchedule)
+            .register("AGENDA", "AGENDA[\"doctor_id\",\"YYYY-MM-DD\"]",
+                "Muestra las franjas del día con citas y espacios libres.",
+                Cu2Commands::agenda);
     }
 
     // ------------------------------------------------------------------
