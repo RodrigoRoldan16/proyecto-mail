@@ -55,6 +55,26 @@ pacientes, doctores, citas, consultas, odontograma, tratamientos, planes, receta
 
 ## Casos de uso implementados
 
+### CU1 (solo lectura): usuarios y pacientes
+
+`Cu1Commands.java` consulta `users`, `patients`, `roles` y `model_has_roles`.
+No escribe en la base: las altas, actualizaciones, bajas, BCrypt y la
+transacción de `INSPAC` quedan para la fase de escritura de CU1.
+
+| Comando | Parámetros | Descripción |
+|---|---|---|
+| `LISUSR` / `LISUSR["*"]` | — | Lista usuarios con sus roles y perfil de paciente/doctor |
+| `LISUSR["rol","paciente"]` | 2 | Filtra por rol (sin distinción de mayúsculas) |
+| `VERUSR["id"]` | 1 | Detalle del usuario; nunca incluye `password`, `remember_token` ni `two_factor_*` |
+| `BUSUSR["texto"]` | 1 | Busca por nombre, email o teléfono (mínimo 2 caracteres) |
+| `LISPAC` / `LISPAC["*"]` | — | Lista pacientes con su usuario asociado |
+| `LISPAC["doctor_id","3"]` | 2 | Pacientes con cita con ese doctor |
+| `VERPAC["id"]` | 1 | Detalle del paciente: código, datos de contacto, alergias y notas |
+
+Los roles se obtienen con `string_agg` sobre `model_has_roles`, usando el
+`model_type` `App\Models\User` como parámetro ligado. El campo `active` se
+muestra como `Sí`/`No`. Los listados respetan `MAX_ROWS` (500 por defecto).
+
 ### CU2: especialidades, doctores y horarios
 
 `Cu2Commands.java` implementa CU2 completo y se registra en `App.main` con
@@ -178,8 +198,9 @@ Asunto: HELP["AGENDA"]
 
 La ayuda se genera desde los metadatos que cada comando registra con
 `dispatcher.register(nombre, categoría, uso, descripción, handler)`, así que
-nunca queda desactualizada. Las categorías usadas son: Especialidades, Doctores,
-Horarios y agenda, Auditoría, Indicadores, Reportes, Exportación y Ayuda.
+nunca queda desactualizada. Las categorías usadas son: Usuarios, Pacientes,
+Especialidades, Doctores, Horarios y agenda, Auditoría, Indicadores, Reportes,
+Exportación y Ayuda.
 
 **Clic para redactar:** el nombre y el uso de cada comando son enlaces
 `mailto:` al buzón configurado en `MAIL_FROM`, con el `subject` rellenado con
@@ -196,6 +217,7 @@ general.
 | Archivo | Responsabilidad |
 |---|---|
 | `App.java` | Arranque; aquí se registran los comandos del sistema |
+| `Cu1Commands.java` | CU1 (solo lectura): consulta de usuarios y pacientes |
 | `Cu2Commands.java` | CU2: especialidades, doctores, horarios y agenda |
 | `Cu7Commands.java` | CU7 (solo lectura): auditoría e indicadores |
 | `Cu8Commands.java` | CU8: reportes agregados y exportación CSV |

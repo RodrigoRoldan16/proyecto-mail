@@ -89,6 +89,28 @@ Ejemplo:
 - El esquema de la clínica ya existe; no crear tablas de negocio duplicadas.
 - Plan completo de CU1–CU8: `docs/PLAN_IMPLEMENTACION_CASOS_USO.md`.
 
+## CU1 (solo lectura): usuarios y pacientes
+
+`Cu1Commands` consulta `users`, `patients`, `roles` y `model_has_roles` sin
+escribir. Cinco comandos: `LISUSR`, `VERUSR`, `BUSUSR`, `LISPAC` y `VERPAC`.
+
+- `LISUSR` acepta `LISUSR["*"]` o `LISUSR["rol","nombre"]`. El rol se compara
+  con `lower(r.name) = lower(?)`; el `model_type` `App\Models\User` viaja como
+  parámetro ligado, no concatenado.
+- `VERUSR` selecciona explícitamente las columnas visibles; `password`,
+  `remember_token` y `two_factor_*` nunca entran en el `SELECT`.
+- `BUSUSR` usa `ILIKE` sobre nombre, email y teléfono con el texto ligado
+  (`%texto%`) y exige al menos 2 caracteres.
+- `LISPAC` filtra por `doctor_id` con `EXISTS` sobre `appointments`, porque
+  `patients` no tiene columna de doctor.
+- `VERPAC` muestra el perfil completo del paciente y el nombre/email de su
+  usuario (`LEFT JOIN users`). Un id inexistente responde con un aviso, no con
+  un error de ejecución.
+
+Los listados usan `LIMIT ?` con `MAX_ROWS + 1`; si se excede el límite se
+devuelve un aviso en lugar de una tabla gigante. La fase de escritura de CU1
+(altas, BCrypt, códigos `PAC-0001` y transacción) sigue pendiente.
+
 ## CU2: especialidades, doctores y horarios
 
 `Cu2Commands` es el primer caso de uso implementado. Usa tres tablas del esquema
