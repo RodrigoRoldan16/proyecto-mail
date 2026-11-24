@@ -111,10 +111,30 @@ public final class HtmlBuilder {
         return "<div class='alert-info'>" + escapeHtml(message) + "</div>\n";
     }
 
+    /** Título de sección dentro de un reporte. */
+    public static String sectionTitle(String title) {
+        return "<h3 class='section-title'>" + escapeHtml(title) + "</h3>\n";
+    }
+
     /** Convierte un {@link SqlResult} en tabla HTML. */
     public static String table(SqlResult result) {
+        return table(result, "", -1);
+    }
+
+    /** Variante con una clase CSS para dar jerarquía a la tabla. */
+    public static String table(SqlResult result, String cssClass) {
+        return table(result, cssClass, -1);
+    }
+
+    /**
+     * Variante con clase CSS y una columna dibujada como barra proporcional.
+     * El resto de celdas se escapan como siempre.
+     */
+    public static String table(SqlResult result, String cssClass, int meterColumn) {
+        String className = cssClass == null || cssClass.isBlank()
+            ? "" : " class='" + escapeHtml(cssClass) + "'";
         StringBuilder html = new StringBuilder();
-        html.append("<table>\n<thead><tr>\n");
+        html.append("<table").append(className).append(">\n<thead><tr>\n");
         for (String column : result.columns()) {
             html.append("<th>").append(escapeHtml(column)).append("</th>\n");
         }
@@ -125,13 +145,42 @@ public final class HtmlBuilder {
         } else {
             for (List<String> row : result.rows()) {
                 html.append("<tr>\n");
-                for (String value : row) {
-                    html.append("<td>").append(escapeHtml(value)).append("</td>\n");
+                for (int column = 0; column < row.size(); column++) {
+                    String value = row.get(column);
+                    if (column == meterColumn) {
+                        html.append("<td class='meter-cell'>")
+                            .append(meter(value)).append("</td>\n");
+                    } else {
+                        html.append("<td>").append(escapeHtml(value)).append("</td>\n");
+                    }
                 }
                 html.append("</tr>\n");
             }
         }
         return html.append("</tbody>\n</table>\n").toString();
+    }
+
+    /** Barra de 12 bloques que representa un porcentaje 0–100. */
+    private static String meter(String percent) {
+        String text = percent == null ? "" : percent.trim();
+        double value;
+        try {
+            value = Double.parseDouble(text);
+        } catch (NumberFormatException e) {
+            return "<span class='meter-empty'>&mdash;</span>";
+        }
+        int blocks = 12;
+        int filled = (int) Math.round(
+            Math.max(0, Math.min(100, value)) / 100.0 * blocks
+        );
+        StringBuilder html = new StringBuilder("<span class='meter'>");
+        for (int i = 0; i < blocks; i++) {
+            boolean on = i < filled;
+            html.append("<span class='").append(on ? "meter-on" : "meter-off")
+                .append("'>").append(on ? "█" : "░").append("</span>");
+        }
+        return html.append("</span> <span class='meter-value'>")
+            .append(escapeHtml(text)).append("%</span>").toString();
     }
 
     /** Convierte texto "col | col \n val | val" en tabla (compatibilidad). */

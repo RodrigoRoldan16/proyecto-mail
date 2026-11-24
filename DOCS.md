@@ -330,7 +330,7 @@ pendientes; tampoco hay autorización por rol.
 |---|---|
 | `LISAUD` | `activity_log` + `users` (causer), con filtro opcional por `causer_id` |
 | `VERAUD` | `activity_log` por id; `properties` y `attribute_changes` se enmascaran |
-| `LISIND` / `REPIND` | `ReportData.summary`, `attendanceRows` y conteo de `activity_log` |
+| `LISIND` / `REPIND` | `ReportData.summary`, `attendanceRows`, `doctorOccupancyRows` y conteo de `activity_log` |
 | `REPIND` | además reutiliza `incomeRows`, `patientRows`, `treatmentRows` y `stockRows` |
 
 Detalles:
@@ -343,6 +343,11 @@ Detalles:
   booleano, `null`, objeto o arreglo). También enmascara correos y números largos
   en `description`, tanto en `LISAUD` como en `VERAUD`.
 - Los eventos vacíos de los datos de demo se muestran como `registro`.
+- `doctorOccupancyRows` agrupa las citas no canceladas del rango por doctor y
+  calcula las franjas teóricas con `doctor_schedules.active`, `weekday` y
+  `slot_minutes`. `libres = franjas - citas` y `porcentaje = citas / franjas`;
+  sin franjas el porcentaje queda vacío y la barra muestra `—`. La consulta usa
+  parámetros ligados y el mismo `LIMIT maxRows + 1` que los otros bloques.
 - La fase completa (auditoría automática por comando, `Message-ID` e
   idempotencia con `email_messages`) sigue pendiente porque requiere el
   contexto del correo y resolución de usuario.
@@ -387,6 +392,13 @@ que no interpretan `oklch()` ni variables CSS.
 `App.main` aplica la configuración con `HtmlBuilder.setTheme(config.appTheme)` y
 `HtmlBuilder.setHighContrast(config.appHighContrast)`. `HtmlBuilder.page()` escribe
 los atributos `data-segment`, `data-theme` y `data-contrast` en `<html>`.
+
+Para CU7, `HtmlBuilder.sectionTitle()` emite `<h3 class='section-title'>` con una
+regla superior fina; `table(result, "metrics")` alinea los valores a la derecha y
+`table(result, "occupancy", 4)` convierte la última columna en una barra de 12
+bloques (`█` ocupados, `░` libres) más el porcentaje. La barra usa `primary` sobre
+`border` y hereda las variantes `dark`, de segmento y de alto contraste: no añade
+colores ni tipografías nuevas.
 
 ## Ayuda generada
 

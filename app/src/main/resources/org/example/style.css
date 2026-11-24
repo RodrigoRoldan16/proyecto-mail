@@ -198,6 +198,13 @@ body {
   font-weight: 600;
 }
 
+/* Cada bloque del reporte se separa por una regla, no por una tarjeta. */
+.content h3.section-title {
+  margin-top: 26px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border, #e5e5e5);
+}
+
 .content p { margin: 0 0 12px; }
 
 .footer {
@@ -230,6 +237,50 @@ th {
 }
 
 tbody tr:last-child td { border-bottom: 0; }
+
+/* Indicadores y ocupación: números alineados, sin tarjetas ni sombras. */
+table.metrics td:not(:first-child),
+table.metrics th:not(:first-child),
+table.occupancy td:nth-child(2),
+table.occupancy td:nth-child(3),
+table.occupancy td:nth-child(4),
+table.occupancy th:nth-child(2),
+table.occupancy th:nth-child(3),
+table.occupancy th:nth-child(4) {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+table.occupancy th:last-child,
+table.occupancy td.meter-cell {
+  text-align: left;
+  white-space: nowrap;
+}
+
+table.occupancy td.meter-cell { min-width: 150px; }
+
+/* El único ornamento es dato: 12 bloques proporcionales al porcentaje. */
+.meter {
+  display: inline-block;
+  font-family: var(--font-mono, monospace);
+  font-size: 12px;
+  line-height: 1;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+
+.meter-on { color: var(--primary, #171717); }
+.meter-off { color: var(--border, #e5e5e5); }
+
+.meter-value {
+  margin-left: 6px;
+  color: var(--muted-foreground, #737373);
+  font-family: var(--font-sans, 'Instrument Sans', sans-serif);
+  font-variant-numeric: tabular-nums;
+}
+
+.meter-empty { color: var(--muted-foreground, #737373); }
 
 /* Odontograma FDI: dos arcadas y leyenda de condiciones. */
 table.odo { margin: 10px 0 18px; table-layout: fixed; }
@@ -282,6 +333,14 @@ table.odo .odo-tooth {
 [data-theme='dark'] .odo-corona { background: #2c2008; color: #fde68a; }
 [data-theme='dark'] .odo-endodoncia { background: #2e1065; color: #c4b5fd; }
 [data-theme='dark'] .odo-implante { background: #134e4a; color: #5eead4; }
+
+.dark .content h3.section-title,
+[data-theme='dark'] .content h3.section-title { border-top-color: #333333; }
+.dark .meter-on,
+[data-theme='dark'] .meter-on { color: #fafafa; }
+.dark .meter-off,
+[data-theme='dark'] .meter-off { color: #333333; }
+[data-contrast='high'] .meter-off { color: #000000; }
 
 td.empty {
   text-align: center;

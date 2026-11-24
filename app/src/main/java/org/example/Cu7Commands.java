@@ -13,8 +13,8 @@ import java.util.List;
  * <ul>
  *   <li>{@code LISAUD["desde","hasta"]} y {@code LISAUD["user_id","desde","hasta"]}</li>
  *   <li>{@code VERAUD["id"]}</li>
- *   <li>{@code LISIND["desde","hasta"]}</li>
- *   <li>{@code REPIND["desde","hasta"]}</li>
+ *   <li>{@code LISIND["desde","hasta"]} (incluye ocupación por doctor)</li>
+ *   <li>{@code REPIND["desde","hasta"]} (incluye ocupación por doctor)</li>
  * </ul>
  *
  * <p>No escribe en `activity_log` ni crea la tabla `email_messages` de
@@ -46,10 +46,10 @@ public final class Cu7Commands {
                 "Detalle de un registro de auditoría, con datos sensibles enmascarados.",
                 Cu7Commands::viewAudit)
             .register("LISIND", "Indicadores", "LISIND[\"desde\",\"hasta\"]",
-                "Indicadores del rango en una tabla de indicador/valor.",
+                "Indicadores del rango y ocupación de la agenda por doctor.",
                 Cu7Commands::listIndicators)
             .register("REPIND", "Indicadores", "REPIND[\"desde\",\"hasta\"]",
-                "Reporte de indicadores con citas, ingresos, planes e inventario.",
+                "Reporte con ocupación por doctor, citas, ingresos, planes e inventario.",
                 Cu7Commands::indicatorReport);
     }
 
@@ -151,8 +151,8 @@ public final class Cu7Commands {
             "Indicadores entre " + range.label() +
             " | zona horaria " + REPORT_ZONE
         ) + HtmlBuilder.table(
-            new SqlResult(List.of("Indicador", "Valor"), rows)
-        );
+            new SqlResult(List.of("Indicador", "Valor"), rows), "metrics"
+        ) + occupancySection(db, range);
     }
 
     private static String indicatorReport(ParsedCommand command, DataBase db)
@@ -183,19 +183,25 @@ public final class Cu7Commands {
                 auditCount(db, range)
             )
         ));
-        body.append("<h3>Citas por estado</h3>\n").append(HtmlBuilder.table(attendance));
-        body.append("<h3>Ingresos por día y tipo</h3>\n").append(limitedTable(
-            ReportData.incomeRows(db, range, maxRows + 1), "ingresos"
-        ));
-        body.append("<h3>Pacientes nuevos por día</h3>\n").append(limitedTable(
-            ReportData.patientRows(db, range, maxRows + 1), "pacientes"
-        ));
-        body.append("<h3>Planes por estado y doctor</h3>\n").append(limitedTable(
-            ReportData.treatmentRows(db, range, maxRows + 1), "tratamientos"
-        ));
-        body.append("<h3>Stock y vencimientos</h3>\n").append(limitedTable(
-            ReportData.stockRows(db, maxRows + 1), "stock"
-        ));
+        body.append(HtmlBuilder.sectionTitle("Citas por estado"))
+            .append(HtmlBuilder.table(attendance));
+        body.append(occupancySection(db, range));
+        body.append(HtmlBuilder.sectionTitle("Ingresos por día y tipo"))
+            .append(limitedTable(
+                ReportData.incomeRows(db, range, maxRows + 1), "ingresos"
+            ));
+        body.append(HtmlBuilder.sectionTitle("Pacientes nuevos por día"))
+            .append(limitedTable(
+                ReportData.patientRows(db, range, maxRows + 1), "pacientes"
+            ));
+        body.append(HtmlBuilder.sectionTitle("Planes por estado y doctor"))
+            .append(limitedTable(
+                ReportData.treatmentRows(db, range, maxRows + 1), "tratamientos"
+            ));
+        body.append(HtmlBuilder.sectionTitle("Stock y vencimientos"))
+            .append(limitedTable(
+                ReportData.stockRows(db, maxRows + 1), "stock"
+            ));
         return body.toString();
     }
 
@@ -236,6 +242,20 @@ public final class Cu7Commands {
     // ------------------------------------------------------------------
     // Utilidades
     // ------------------------------------------------------------------
+
+    /** Tabla de ocupación por doctor, con la barra en la última columna. */
+    private static String occupancySection(DataBase db, ReportData.Range range)
+        throws SQLException {
+        SqlResult rows = ReportData.doctorOccupancyRows(db, range, maxRows + 1);
+        if (rows.rows().size() > maxRows) {
+            return HtmlBuilder.sectionTitle("Ocupación por doctor") + HtmlBuilder.info(
+                "La ocupación supera el máximo de " + maxRows +
+                " doctores por correo. Acota el rango."
+            );
+        }
+        return HtmlBuilder.sectionTitle("Ocupación por doctor")
+            + HtmlBuilder.table(rows, "occupancy", 4);
+    }
 
     private static String limitedTable(SqlResult result, String report) {
         if (result.rows().size() > maxRows) {

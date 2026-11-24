@@ -132,6 +132,36 @@ final class ReportData {
         );
     }
 
+    /**
+     * Ocupación por doctor dentro del rango. Cada cita no cancelada ocupa una
+     * franja teórica de los horarios activos de ese doctor en esos días.
+     */
+    static SqlResult doctorOccupancyRows(DataBase db, Range range, int limit)
+        throws SQLException {
+        return db.query(
+            "SELECT u.name AS doctor, COUNT(a.id) AS citas, " +
+            "COALESCE(SUM(cupos.total),0) AS franjas, " +
+            "GREATEST(COALESCE(SUM(cupos.total),0) - COUNT(a.id),0) AS libres, " +
+            "CASE WHEN COALESCE(SUM(cupos.total),0) = 0 THEN '' " +
+            "ELSE to_char(ROUND(100.0 * COUNT(a.id) / SUM(cupos.total),1),'FM9990.0') " +
+            "END AS porcentaje " +
+            "FROM doctors d JOIN users u ON u.id = d.user_id " +
+            "LEFT JOIN appointments a ON a.doctor_id = d.id " +
+            "AND a.scheduled_at >= ? AND a.scheduled_at < ? " +
+            "AND a.status <> 'cancelada' " +
+            "LEFT JOIN LATERAL (" +
+            "SELECT SUM(FLOOR(EXTRACT(EPOCH FROM (s.end_time - s.start_time))/60 " +
+            "/ NULLIF(s.slot_minutes,0))::int) AS total " +
+            "FROM generate_series(?::date, (?::date - 1), interval '1 day') AS g(day) " +
+            "JOIN doctor_schedules s ON s.doctor_id = d.id AND s.active " +
+            "AND s.weekday = EXTRACT(ISODOW FROM g.day)::int" +
+            ") cupos ON TRUE " +
+            "GROUP BY d.id, u.name ORDER BY u.name LIMIT ?",
+            range.fromSql(), range.toExclusive(),
+            range.fromSql(), range.toExclusive(), limit
+        );
+    }
+
     /** Escalares usados por REPGEN y por los indicadores de CU7. */
     static SqlResult summary(DataBase db, Range range) throws SQLException {
         return db.query(

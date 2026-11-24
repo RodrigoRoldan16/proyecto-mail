@@ -66,6 +66,35 @@ class Cu7CommandsTest {
     }
 
     @Test
+    void indicadoresIncluyenOcupacionPorDoctor() {
+        AtomicReference<String> sqlOcupacion = new AtomicReference<>();
+        AtomicReference<Object[]> paramsOcupacion = new AtomicReference<>();
+        DataBase db = auditDb(sqlOcupacion, paramsOcupacion);
+        String list = dispatcher.dispatch("LISIND[\"2026-11-01\",\"2026-11-30\"]", db);
+        String report = dispatcher.dispatch("REPIND[\"2026-11-01\",\"2026-11-30\"]", db);
+        for (String html : List.of(list, report)) {
+            assertFalse(html.contains("Error de"), html);
+            assertTrue(html.contains("Ocupación por doctor"), "Falta la sección de ocupación");
+            assertTrue(html.contains("class='section-title'>Ocupación por doctor"),
+                "La sección no usa el título visual del reporte");
+            assertTrue(html.contains("Dra. Sofía Rojas"), "Falta el doctor");
+            assertTrue(html.contains("<table class='occupancy'>"), "Falta la tabla de ocupación");
+            assertTrue(html.contains("class='meter-cell'"), "Falta la celda de la barra");
+            assertTrue(html.contains("class='meter-on'>█</span>"), "Faltan bloques ocupados");
+            assertTrue(html.contains("class='meter-off'>░</span>"), "Faltan bloques libres");
+            assertTrue(html.contains("0.3%"), "Falta el porcentaje");
+        }
+        assertTrue(sqlOcupacion.get().contains("JOIN doctor_schedules s"),
+            "La ocupación no usa los horarios activos");
+        Object[] params = paramsOcupacion.get();
+        assertEquals("2026-11-01", String.valueOf(params[0]));
+        assertEquals("2026-12-01", String.valueOf(params[1]));
+        assertEquals("2026-11-01", String.valueOf(params[2]));
+        assertEquals("2026-12-01", String.valueOf(params[3]));
+        assertEquals(501, params[4]);
+    }
+
+    @Test
     void losComandosDeCu7NoGeneranAdjuntos() {
         var result = dispatcher.dispatchWithResult(
             "REPIND[\"2026-11-01\",\"2026-11-30\"]", auditDb(new AtomicReference<>())
@@ -82,9 +111,27 @@ class Cu7CommandsTest {
 
     /** BD falsa que devuelve una fila representativa por cada consulta de CU7. */
     private static DataBase auditDb(AtomicReference<String> sqlUsada) {
+        return auditDb(sqlUsada, new AtomicReference<>());
+    }
+
+    /** Variante que captura los parámetros de la consulta de ocupación. */
+    private static DataBase auditDb(
+        AtomicReference<String> sqlUsada, AtomicReference<Object[]> paramsUsados
+    ) {
         return new DataBase(Config.fromEnvironment()) {
             @Override
             public SqlResult query(String sql, Object... params) {
+                if (sql.contains("JOIN doctor_schedules s")) {
+                    sqlUsada.set(sql);
+                    paramsUsados.set(params);
+                    return new SqlResult(
+                        List.of("doctor", "citas", "franjas", "libres", "porcentaje"),
+                        List.of(
+                            List.of("Dra. Sofía Rojas", "3", "1008", "1005", "0.3"),
+                            List.of("Dr. Carlos Pérez", "168", "336", "168", "50.0")
+                        )
+                    );
+                }
                 if (sql.contains("FROM activity_log a LEFT JOIN users")) {
                     sqlUsada.set(sql);
                     if (sql.contains("WHERE a.id = ?")) {

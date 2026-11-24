@@ -332,12 +332,16 @@ Asunto: VERPG["1"]
 | `LISAUD["desde","hasta"]` | 2 | Auditoría del rango, ordenada por fecha |
 | `LISAUD["user_id","desde","hasta"]` | 3 | Filtra por usuario; `*` significa todos |
 | `VERAUD["id"]` | 1 | Detalle de un registro, con contraseñas/tokens enmascarados |
-| `LISIND["desde","hasta"]` | 2 | Tabla indicador/valor del rango |
-| `REPIND["desde","hasta"]` | 2 | Reporte con citas, ingresos, planes, stock y auditoría |
+| `LISIND["desde","hasta"]` | 2 | Indicadores del rango y ocupación por doctor |
+| `REPIND["desde","hasta"]` | 2 | Reporte con ocupación, citas, ingresos, planes, stock y auditoría |
 
 Indicadores incluidos: ingresos confirmados, pacientes nuevos, pagos pendientes,
 planes en progreso, stock bajo, lotes por vencer, comprobantes emitidos,
-asistencia a citas y registros de auditoría. Los rangos y límites son los mismos
+asistencia a citas y registros de auditoría. `LISIND` y `REPIND` añaden una tabla
+**Ocupación por doctor** con `Doctor | Citas | Franjas | Libres | Ocupación`: cada
+cita no cancelada del rango ocupa una franja teórica de los horarios activos de
+ese doctor, y el porcentaje es `citas / franjas`. La barra de 12 bloques es
+monócroma y codifica ese mismo porcentaje. Los rangos y límites son los mismos
 que CU8; si un bloque supera `MAX_ROWS`, se pide acotar o usar `EXPREP`.
 
 ### CU8: reportes y estadísticas
@@ -430,7 +434,7 @@ general.
 | `OdontogramaHtml.java` | Renderizador FDI del odontograma (arcadas, leyenda y detalle) |
 | `Cu7Commands.java` | CU7 (solo lectura): auditoría e indicadores |
 | `Cu8Commands.java` | CU8: reportes agregados y exportación CSV |
-| `ReportData.java` | Consultas agregadas y validación de rangos compartidas por CU7/CU8 |
+| `ReportData.java` | Consultas agregadas, ocupación por doctor y validación de rangos compartidas por CU7/CU8 |
 | `CsvExporter.java` | Serialización CSV UTF-8 y nombre del adjunto |
 | `HelpCommands.java` | `AYUDA` / `HELP`, generados desde los metadatos del registro |
 | `Config.java` | Configuración por variables de entorno (sin credenciales en el código) |
@@ -465,8 +469,11 @@ Ver `.env.example`.
 
 El estilo de los correos replica el tema de `clinicaOdontologica` (Instrument Sans,
 radio de 10px, paleta neutra con `primary` casi negro y tablas con separadores
-solo horizontales). `APP_THEME` admite `ninos`, `jovenes` y `dark`; si se deja vacío
-se usa el tema neutro. `APP_HIGH_CONTRAST=true` activa la variante de alto contraste.
+solo horizontales). Los títulos de sección se separan con una regla fina, los
+números usan `tabular-nums` y la ocupación se lee con una barra de 12 bloques en
+`primary`/`border`, sin colores nuevos. `APP_THEME` admite `ninos`, `jovenes` y
+`dark`; si se deja vacío se usa el tema neutro. `APP_HIGH_CONTRAST=true` activa
+la variante de alto contraste.
 
 Desarrollo local: PostgreSQL en Docker con usuario `postgres` y base `laravel`; el
 `.env` local define `DB_URL=jdbc:postgresql://localhost:5432/laravel` y la contraseña
