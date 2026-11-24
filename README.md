@@ -97,6 +97,25 @@ Cuerpo:    (vacío)
 Respuesta: tabla con cada franja del miércoles, indicando `libre` u `ocupado`,
 el paciente y el motivo de la cita.
 
+### CU7 (solo lectura): auditoría e indicadores
+
+`Cu7Commands.java` consulta `activity_log` y reutiliza las agregaciones de
+`ReportData` (las mismas de CU8). No escribe en la base ni crea la tabla
+`email_messages` de idempotencia: esa parte queda para la fase completa de CU7.
+
+| Comando | Parámetros | Descripción |
+|---|---|---|
+| `LISAUD["desde","hasta"]` | 2 | Auditoría del rango, ordenada por fecha |
+| `LISAUD["user_id","desde","hasta"]` | 3 | Filtra por usuario; `*` significa todos |
+| `VERAUD["id"]` | 1 | Detalle de un registro, con contraseñas/tokens enmascarados |
+| `LISIND["desde","hasta"]` | 2 | Tabla indicador/valor del rango |
+| `REPIND["desde","hasta"]` | 2 | Reporte con citas, ingresos, planes, stock y auditoría |
+
+Indicadores incluidos: ingresos confirmados, pacientes nuevos, pagos pendientes,
+planes en progreso, stock bajo, lotes por vencer, comprobantes emitidos,
+asistencia a citas y registros de auditoría. Los rangos y límites son los mismos
+que CU8; si un bloque supera `MAX_ROWS`, se pide acotar o usar `EXPREP`.
+
 ### CU8: reportes y estadísticas
 
 `Cu8Commands.java` implementa los reportes agregados y la exportación CSV. Es de
@@ -169,7 +188,9 @@ la ayuda general.
 |---|---|
 | `App.java` | Arranque; aquí se registran los comandos del sistema |
 | `Cu2Commands.java` | CU2: especialidades, doctores, horarios y agenda |
+| `Cu7Commands.java` | CU7 (solo lectura): auditoría e indicadores |
 | `Cu8Commands.java` | CU8: reportes agregados y exportación CSV |
+| `ReportData.java` | Consultas agregadas y validación de rangos compartidas por CU7/CU8 |
 | `CsvExporter.java` | Serialización CSV UTF-8 y nombre del adjunto |
 | `HelpCommands.java` | `AYUDA` / `HELP`, generados desde los metadatos del registro |
 | `Config.java` | Configuración por variables de entorno (sin credenciales en el código) |

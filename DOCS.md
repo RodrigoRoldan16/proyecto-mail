@@ -113,6 +113,31 @@ Detalles de implementación:
 - Las validaciones lanzan `IllegalArgumentException`; `CommandDispatcher` las
   convierte en un correo «Error de validación» sin registrar traza de error.
 
+## CU7 (solo lectura): auditoría e indicadores
+
+`Cu7Commands` no escribe en la base: solo consulta `activity_log` y reutiliza
+`ReportData`, la clase donde ahora viven las agregaciones que antes estaban en
+`Cu8Commands`. Así `REPIND` y `REPGEN` ven exactamente los mismos números.
+
+| Comando | Consulta principal |
+|---|---|
+| `LISAUD` | `activity_log` + `users` (causer), con filtro opcional por `causer_id` |
+| `VERAUD` | `activity_log` por id; `properties` y `attribute_changes` se enmascaran |
+| `LISIND` / `REPIND` | `ReportData.summary`, `attendanceRows` y conteo de `activity_log` |
+| `REPIND` | además reutiliza `incomeRows`, `patientRows`, `treatmentRows` y `stockRows` |
+
+Detalles:
+
+- `LISAUD` acepta 2 parámetros de fecha o 3 con usuario; `*` en el usuario
+  equivale a no filtrar. `VERAUD` valida id positivo y responde «sin registro»
+  si no existe.
+- El enmascaramiento cubre `password`, `token`, `secret`, `two_factor_*` y
+  `qr_payload` dentro de los JSON de auditoría.
+- Los eventos vacíos de los datos de demo se muestran como `registro`.
+- La fase completa (auditoría automática por comando, `Message-ID` e
+  idempotencia con `email_messages`) sigue pendiente porque requiere el
+  contexto del correo y resolución de usuario.
+
 ## CU8: reportes y exportación CSV
 
 `Cu8Commands` consulta solo tablas existentes: `payments`, `patients`,

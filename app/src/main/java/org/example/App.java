@@ -23,6 +23,9 @@ public class App {
         // CU2: especialidades, doctores, horarios y agenda.
         Cu2Commands.register(dispatcher);
 
+        // CU7 (solo lectura): auditoría consultable e indicadores.
+        Cu7Commands.register(dispatcher, config.maxRows);
+
         // CU8: reportes agregados y exportación CSV.
         Cu8Commands.register(dispatcher, config.maxRows, config.reportMaxRows);
 
