@@ -53,11 +53,54 @@ Subject crudo
 La base local (`laravel`) ya contiene el esquema y los datos de la clínica: usuarios, roles/permisos,
 pacientes, doctores, citas, consultas, odontograma, tratamientos, planes, recetas, inventario, caja y auditoría.
 
+## Caso de uso implementado: CU2 (especialidades, doctores y horarios)
+
+`Cu2Commands.java` implementa CU2 completo y se registra en `App.main` con
+`Cu2Commands.register(dispatcher)`. No incluye autorización por rol todavía.
+
+| Comando | Parámetros | Descripción |
+|---|---|---|
+| `LISESP["*"]` / `LISESP["texto"]` | filtro opcional | Lista especialidades (id, nombre, descripción, color, activo) |
+| `INSESP["nombre","descripción","color"]` | 2–3 | Crea una especialidad; el nombre es único |
+| `UPDESP["id","campo","valor",...]` | id + pares | Actualiza `name`, `description`, `color` o `active` |
+| `DELESP["id"]` | id | Baja lógica (`active=false`) |
+| `LISDOC["*"]` / `LISDOC["texto"]` | filtro opcional | Lista doctores con su especialidad |
+| `VERDOC["id"]` | id | Detalle de un doctor |
+| `INSDOC["user_id","specialty_id","matrícula","comisión","color","notas"]` | 1–6 | Crea el perfil de doctor para un usuario existente |
+| `UPDDOC["id","campo","valor",...]` | id + pares | Actualiza `specialty_id`, `license_number`, `hire_date`, `commission_rate`, `color`, `notes`, `active` |
+| `LISHOR["doctor_id"]` | doctor_id | Horarios del doctor |
+| `INSHOR["doctor_id","weekday","inicio","fin","slot_minutes","consultorio"]` | 5–6 | Crea un bloque; `weekday` 1–7, horas `HH:MM` |
+| `UPDHOR["id","campo","valor",...]` | id + pares | Actualiza cualquier campo del horario |
+| `DELHOR["id"]` | id | Baja lógica del horario |
+| `AGENDA["doctor_id","YYYY-MM-DD"]` | 2 | Franjas del día según horario y citas existentes |
+
+Reglas de validación:
+
+- Nombre de especialidad y matrícula son únicos (comparación sin distinguir mayúsculas en el nombre).
+- `weekday` entre 1 (lunes) y 7 (domingo); `start_time < end_time`; `slot_minutes` entre 1 y 480.
+- No se permiten bloques activos solapados para el mismo doctor y día.
+- Los campos de `UPD*` se validan contra una lista blanca; un campo desconocido devuelve
+  «Error de validación».
+- `DEL*` nunca borra filas: desactiva (`active=false`) para conservar el historial.
+- Para dar de baja un doctor: `UPDDOC["id","active","false"]`.
+
+Ejemplo de correo:
+
+```text
+Para:      grupo04cc@tecnoweb.org.bo
+Asunto:    AGENDA["1","2026-11-25"]
+Cuerpo:    (vacío)
+```
+
+Respuesta: tabla con cada franja del miércoles, indicando `libre` u `ocupado`,
+el paciente y el motivo de la cita.
+
 ## Estructura
 
 | Archivo | Responsabilidad |
 |---|---|
 | `App.java` | Arranque; aquí se registran los comandos del sistema |
+| `Cu2Commands.java` | CU2: especialidades, doctores, horarios y agenda |
 | `Config.java` | Configuración por variables de entorno (sin credenciales en el código) |
 | `MailProcessor.java` | Ciclo POP3 → despacho → SMTP, cabeceras y RFC 2047 |
 | `POP3.java`, `SMTPSend.java`, `SocketServer.java` | Protocolos sobre sockets TCP, UTF-8 |

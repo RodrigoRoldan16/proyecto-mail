@@ -17,6 +17,10 @@ public class App {
         //     return HtmlBuilder.table(result);
         // });
         // dispatcher.register("AYUDA", (command, db) -> dispatcher.helpBody());
+
+        // CU2: especialidades, doctores, horarios y agenda.
+        Cu2Commands.register(dispatcher);
+
         Log.info(
             "Iniciando " + config.appName +
             " | POP3 " + config.mailHost + ":" + config.pop3Port +

@@ -83,6 +83,30 @@ Ejemplo:
 - El esquema de la clínica ya existe; no crear tablas de negocio duplicadas.
 - Plan completo de CU1–CU8: `docs/PLAN_IMPLEMENTACION_CASOS_USO.md`.
 
+## CU2: especialidades, doctores y horarios
+
+`Cu2Commands` es el primer caso de uso implementado. Usa tres tablas del esquema
+existente: `specialties`, `doctors` (con `users`) y `doctor_schedules`, más
+`appointments`/`patients` para calcular la agenda.
+
+| Comando | SQL principal |
+|---|---|
+| `LISESP`, `INSESP`, `UPDESP`, `DELESP` | `specialties` |
+| `LISDOC`, `VERDOC`, `INSDOC`, `UPDDOC` | `doctors` + `users` + `specialties` |
+| `LISHOR`, `INSHOR`, `UPDHOR`, `DELHOR` | `doctor_schedules` |
+| `AGENDA` | `doctor_schedules` + `appointments` + `patients` |
+
+Detalles de implementación:
+
+- Las actualizaciones parciales reciben pares `campo, valor`; el nombre de la
+  columna se compara con una lista blanca antes de entrar al SQL dinámico.
+- `AGENDA` calcula el día de la semana con `LocalDate.getDayOfWeek()` y divide
+  cada bloque activo en franjas de `slot_minutes`, marcando las que se cruzan con
+  una cita no cancelada.
+- Las bajas son lógicas (`active=false`) para no perder referencias históricas.
+- Las validaciones lanzan `IllegalArgumentException`; `CommandDispatcher` las
+  convierte en un correo «Error de validación» sin registrar traza de error.
+
 ## Notas
 
 - Cada mensaje se marca para borrado (`DELE`) en cuanto se lee, aunque falle el envío de la respuesta.

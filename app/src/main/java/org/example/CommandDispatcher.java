@@ -62,6 +62,14 @@ public final class CommandDispatcher {
             long start = System.nanoTime();
             try {
                 body = handler.handle(command, db);
+            } catch (IllegalArgumentException e) {
+                Log.analyzerError(
+                    "Validación fallida en " + command.name() + ": " + e.getMessage()
+                );
+                return HtmlBuilder.page(
+                    "Error de validación",
+                    HtmlBuilder.error(e.getMessage())
+                );
             } catch (Exception e) {
                 Log.analyzerError(
                     "Error al ejecutar " + command.name() + ": " + e.getMessage()
