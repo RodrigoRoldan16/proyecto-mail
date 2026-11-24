@@ -198,6 +198,47 @@ Detalles de implementación:
 - El CSS del odontograma usa los tokens existentes (`--border`, `--muted`,
   `--muted-foreground`) y tiene variantes para `data-theme='dark'`.
 
+## CU4 (solo lectura): planes, historial y recetas
+
+`Cu4Commands` cubre nueve comandos repartidos en tres categorías de ayuda:
+
+| Categoría | Comandos | Tablas |
+|---|---|---|
+| Tratamientos | `LISTRA`, `VERTRA` | `treatments` |
+| Planes de tratamiento | `LISPLA`, `VERPLA`, `LISITE` | `treatment_plans`, `treatment_plan_items` |
+| Historial y recetas | `LISHIS`, `VERHIS`, `LISREC`, `VERREC` | `consultations`, `prescriptions`, `prescription_items` |
+
+Detalles de implementación:
+
+- Es un handler de solo lectura: únicamente invoca `DataBase.query`. No hay
+  `update`, `INSERT` ni `DataBase.transaction`; una BD falsa que lanza error en
+  esos métodos verifica la regla en `Cu4CommandsTest`.
+- `LISTRA` admite `LISTRA["*"]`, sin parámetros o `LISTRA["categoria","nombre"]`.
+  La categoría se compara con `lower(t.category) = lower(?)`.
+- `LISPLA` acepta `patient_id` o `status` como filtro. El alias `activo` se
+  normaliza a `en_progreso` antes de ligarlo; cualquier otro estado se valida
+  contra `borrador`, `aprobado`, `en_progreso`, `completado` y `cancelado`.
+- `VERPLA` reutiliza el `SELECT` de ítems y calcula el total en Java con
+  `ReportData.sumColumn` sobre la columna `subtotal`. Así se pueden comparar el
+  total registrado en la cabecera y la suma real de procedimientos.
+- `LISHIS` compone el historial con un `UNION ALL` de `consultations`,
+  `treatment_plans` y `prescriptions`, con tres parámetros ligados (el mismo
+  `patient_id`) y un `LIMIT ?`. Cada evento lleva fecha, tipo, código, detalle
+  recortado a 140 caracteres y estado; una receta se marca `con ítems` o
+  `sin ítems` según `prescription_items`.
+- `VERHIS` reutiliza `OdontogramaHtml.render` con el `SqlResult` de
+  `odontogram_entries`, y añade tablas cortas de planes y recetas de esa
+  consulta. Si el odontograma supera `MAX_ROWS`, avisa en vez de enviarlo.
+- `LISREC` construye el nombre de columna dinámico desde un conjunto blanco
+  (`patient_id`, `consultation_id`); el valor del filtro siempre viaja ligado.
+  `VERREC` muestra la cabecera, los medicamentos y avisa si la receta está
+  incompleta (sin `prescription_items`).
+- Los listados usan `LIMIT ?` con `MAX_ROWS + 1` y avisan cuando se excede el
+  límite. Los id positivos y las longitudes se validan antes de consultar.
+
+La fase de escritura de CU4 (catálogo, planes, ítems, recetas, totales y
+transacciones) sigue pendiente; tampoco hay autorización por rol.
+
 ## CU7 (solo lectura): auditoría e indicadores
 
 `Cu7Commands` no escribe en la base: solo consulta `activity_log` y reutiliza

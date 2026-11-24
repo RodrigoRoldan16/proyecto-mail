@@ -27,6 +27,9 @@ public class App {
         // CU3: citas, consultas y odontograma FDI.
         Cu3Commands.register(dispatcher, config.maxRows);
 
+        // CU4 (solo lectura): tratamientos, planes, historial y recetas.
+        Cu4Commands.register(dispatcher, config.maxRows);
+
         // CU2: especialidades, doctores, horarios y agenda.
         Cu2Commands.register(dispatcher);
 

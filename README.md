@@ -188,6 +188,49 @@ Ejemplo:
 Asunto: VERODO["1"]
 ```
 
+### CU4 (solo lectura): planes, historial y recetas
+
+`Cu4Commands.java` implementa nueve comandos de consulta sobre `treatments`,
+`treatment_plans`, `treatment_plan_items`, `consultations`, `prescriptions` y
+`prescription_items`. No escribe en la base: las altas, bajas y actualizaciones
+(`INSTRA`, `INSPLA`, `INSITE`, `INSREC`, `ADDREC`, …) quedan para la fase de
+escritura de CU4. Se registra con `Cu4Commands.register(dispatcher, config.maxRows)`.
+
+| Comando | Parámetros | Descripción |
+|---|---|---|
+| `LISTRA` / `LISTRA["*"]` | — | Catálogo de tratamientos con precio, duración y estado |
+| `LISTRA["categoria","Prevención"]` | 2 | Tratamientos de una categoría |
+| `VERTRA["id"]` | id | Detalle de un tratamiento |
+| `LISPLA` / `LISPLA["*"]` | — | Todos los planes de tratamiento |
+| `LISPLA["patient_id","1"]` | 2 | Planes de un paciente |
+| `LISPLA["status","en_progreso"]` | 2 | Planes por estado (`activo` es alias de `en_progreso`) |
+| `VERPLA["id"]` | id | Cabecera del plan, ítems y total recalculado |
+| `LISITE["treatment_plan_id"]` | id | Procedimientos del plan con pieza FDI y subtotal |
+| `LISHIS["patient_id"]` | id | Historial clínico: consultas + planes + recetas |
+| `VERHIS["consultation_id"]` | id | Consulta con odontograma, planes y recetas |
+| `LISREC["patient_id","1"]` | 2 | Recetas de un paciente |
+| `LISREC["consultation_id","1"]` | 2 | Recetas de una consulta |
+| `VERREC["id"]` | id | Receta lista para imprimir con sus medicamentos |
+
+Reglas:
+
+- Estados de plan: `borrador`, `aprobado`, `en_progreso`, `completado` y
+  `cancelado`. El alias `activo` se convierte a `en_progreso`.
+- Las piezas de los ítems se muestran en notación FDI (por ejemplo `46`).
+- `LISHIS` usa un `UNION ALL` de las tres fuentes, ordenado por fecha, con
+  hasta 140 caracteres de detalle por evento.
+- `VERPLA` suma los subtotales de sus ítems y muestra el total calculado
+  junto al total registrado.
+- `VERREC` avisa si la receta no tiene medicamentos: no se considera completa.
+- Los filtros y los id van ligados; los nombres de campo dinámicos salen de
+  listas blancas. Ningún comando escribe ni abre transacciones.
+
+Ejemplo:
+
+```text
+Asunto: LISHIS["1"]
+```
+
 ### CU7 (solo lectura): auditoría e indicadores
 
 `Cu7Commands.java` consulta `activity_log` y reutiliza las agregaciones de
@@ -291,6 +334,7 @@ general.
 | `Cu1Commands.java` | CU1: consulta y escritura de usuarios y pacientes |
 | `Cu2Commands.java` | CU2: especialidades, doctores, horarios y agenda |
 | `Cu3Commands.java` | CU3: citas, consultas y odontograma FDI |
+| `Cu4Commands.java` | CU4 (solo lectura): tratamientos, planes, historial y recetas |
 | `OdontogramaHtml.java` | Renderizador FDI del odontograma (arcadas, leyenda y detalle) |
 | `Cu7Commands.java` | CU7 (solo lectura): auditoría e indicadores |
 | `Cu8Commands.java` | CU8: reportes agregados y exportación CSV |
