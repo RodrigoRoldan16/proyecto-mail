@@ -153,7 +153,12 @@ set -a; source .env; set +a
 
 Variables principales: `MAIL_HOST`, `MAIL_POP3_PORT`, `MAIL_SMTP_PORT`, `MAIL_USER`,
 `MAIL_PASSWORD`, `MAIL_FROM`, `DB_URL`, `DB_USER`, `DB_PASSWORD`, `POLL_INTERVAL_MS`,
-`APP_NAME`. Ver `.env.example`.
+`APP_NAME`, `APP_THEME`, `APP_HIGH_CONTRAST`. Ver `.env.example`.
+
+El estilo de los correos replica el tema de `clinicaOdontologica` (Instrument Sans,
+radio de 10px, paleta neutra con `primary` casi negro y tablas con separadores
+solo horizontales). `APP_THEME` admite `ninos`, `jovenes` y `dark`; si se deja vacío
+se usa el tema neutro. `APP_HIGH_CONTRAST=true` activa la variante de alto contraste.
 
 Desarrollo local: PostgreSQL en Docker con usuario `postgres` y base `laravel`; el
 `.env` local define `DB_URL=jdbc:postgresql://localhost:5432/laravel` y la contraseña

@@ -23,7 +23,7 @@ COMANDO  := [A-Za-z_][A-Za-z0-9_]*
 | `CommandDispatcher.helpBody` / `helpFor` | HTML de ayuda general / por comando | Comandos `AYUDA` y `HELP` |
 | `DataBase.query` | `SqlResult query(String sql, Object... params)` | Consultas SELECT |
 | `DataBase.update` | `int update(String sql, Object... params)` | INSERT/UPDATE/DELETE |
-| `HtmlBuilder` | `page/error/success/info/table/detailTable` | Dar formato a la respuesta |
+| `HtmlBuilder` | `page/error/success/info/table/detailTable`, `setTheme`, `setHighContrast` | Dar formato a la respuesta y aplicar el tema |
 | `Config` | variables de entorno | Cambiar hosts, puertos, intervalos |
 
 No hace falta modificar `Lexer`, `CommandParser`, `MailProcessor`, `POP3`, `SMTPSend`
@@ -108,6 +108,18 @@ Detalles de implementación:
 - Las bajas son lógicas (`active=false`) para no perder referencias históricas.
 - Las validaciones lanzan `IllegalArgumentException`; `CommandDispatcher` las
   convierte en un correo «Error de validación» sin registrar traza de error.
+
+## Tema visual de las respuestas
+
+`style.css` adapta los tokens de `clinicaOdontologica/resources/css/app.css` a correo:
+mismos nombres semánticos (`background`, `foreground`, `primary`, `muted`, `border`),
+Instrument Sans, radio de `0.625rem` (10px) y variantes `dark`, `ninos`, `jovenes`
+y alto contraste. Los tokens se convierten a hexadecimal para funcionar en clientes
+que no interpretan `oklch()` ni variables CSS.
+
+`App.main` aplica la configuración con `HtmlBuilder.setTheme(config.appTheme)` y
+`HtmlBuilder.setHighContrast(config.appHighContrast)`. `HtmlBuilder.page()` escribe
+los atributos `data-segment`, `data-theme` y `data-contrast` en `<html>`.
 
 ## Ayuda generada
 

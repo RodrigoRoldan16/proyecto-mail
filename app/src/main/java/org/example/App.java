@@ -8,6 +8,8 @@ public class App {
     public static void main(String[] args) {
         Config config = Config.fromEnvironment();
         HtmlBuilder.setAppName(config.appName);
+        HtmlBuilder.setTheme(config.appTheme);
+        HtmlBuilder.setHighContrast(config.appHighContrast);
 
         CommandDispatcher dispatcher = new CommandDispatcher();
         // Registra aquí los comandos del nuevo sistema, por ejemplo:

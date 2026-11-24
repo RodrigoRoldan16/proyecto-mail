@@ -3,18 +3,40 @@ package org.example;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Locale;
 
 /** Genera el HTML de las respuestas de correo, sin contenido de ningún sistema. */
 public final class HtmlBuilder {
 
     private static final String STYLE = loadResource("style.css");
     private static String appName = "Sistema vía Correo";
+    private static String theme = "";
+    private static boolean highContrast = false;
 
     private HtmlBuilder() {}
 
     /** Nombre del sistema mostrado en la cabecera y el pie de cada correo. */
     public static void setAppName(String name) {
         if (name != null && !name.isBlank()) appName = name;
+    }
+
+    /**
+     * Tema visual, con los mismos valores que la aplicación web:
+     * {@code ninos}, {@code jovenes}, {@code dark} o vacío (neutro).
+     */
+    public static void setTheme(String value) {
+        String name = value == null ? "" : value.trim().toLowerCase(Locale.ROOT);
+        theme = switch (name) {
+            case "ninos", "nino", "kids" -> "ninos";
+            case "jovenes", "joven", "youth" -> "jovenes";
+            case "dark", "oscuro" -> "dark";
+            default -> "";
+        };
+    }
+
+    /** Activa el modo de alto contraste del tema. */
+    public static void setHighContrast(boolean value) {
+        highContrast = value;
     }
 
     private static String loadResource(String name) {
@@ -29,8 +51,15 @@ public final class HtmlBuilder {
 
     /** Envuelve el cuerpo en un documento HTML completo. */
     public static String page(String title, String body) {
+        StringBuilder attributes = new StringBuilder(" lang='es'");
+        if (theme.equals("ninos") || theme.equals("jovenes")) {
+            attributes.append(" data-segment='").append(theme).append("'");
+        }
+        if (theme.equals("dark")) attributes.append(" data-theme='dark'");
+        if (highContrast) attributes.append(" data-contrast='high'");
+
         return "<!DOCTYPE html>\n" +
-            "<html><head><meta charset='UTF-8'>" +
+            "<html" + attributes + "><head><meta charset='UTF-8'>" +
             "<meta http-equiv='Content-Type' content='text/html; charset=UTF-8'>" +
             "<style>" + STYLE + "</style>" +
             "<title>" + escapeHtml(title) + "</title></head><body>\n" +

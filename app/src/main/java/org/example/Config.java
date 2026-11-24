@@ -10,6 +10,9 @@ package org.example;
 public final class Config {
 
     public final String appName;
+    /** Tema visual: ninos, jovenes, dark o vacío. */
+    public final String appTheme;
+    public final boolean appHighContrast;
     public final String mailHost;
     public final int pop3Port;
     public final int smtpPort;
@@ -23,6 +26,8 @@ public final class Config {
 
     private Config(
         String appName,
+        String appTheme,
+        boolean appHighContrast,
         String mailHost,
         int pop3Port,
         int smtpPort,
@@ -35,6 +40,8 @@ public final class Config {
         long pollIntervalMillis
     ) {
         this.appName = appName;
+        this.appTheme = appTheme;
+        this.appHighContrast = appHighContrast;
         this.mailHost = mailHost;
         this.pop3Port = pop3Port;
         this.smtpPort = smtpPort;
@@ -50,6 +57,8 @@ public final class Config {
     public static Config fromEnvironment() {
         return new Config(
             get("APP_NAME", "Sistema vía Correo"),
+            get("APP_THEME", ""),
+            getBool("APP_HIGH_CONTRAST", false),
             get("MAIL_HOST", "tecnoweb.org.bo"),
             getInt("MAIL_POP3_PORT", 110),
             getInt("MAIL_SMTP_PORT", 25),
@@ -69,6 +78,11 @@ public final class Config {
             value = System.getProperty(key);
         }
         return (value == null || value.isBlank()) ? fallback : value.trim();
+    }
+
+    private static boolean getBool(String key, boolean fallback) {
+        String value = get(key, Boolean.toString(fallback));
+        return Boolean.parseBoolean(value);
     }
 
     private static int getInt(String key, int fallback) {
