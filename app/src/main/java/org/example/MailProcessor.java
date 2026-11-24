@@ -1,113 +1,142 @@
 package org.example;
 
 import java.io.ByteArrayOutputStream;
-import java.util.*;
+import java.io.IOException;
+import java.nio.charset.Charset;
 import java.util.Base64;
+import java.util.Locale;
 
 /**
- * Orquestador principal: obtiene correos via POP3, parsea comandos del asunto,
- * los ejecuta contra la base de datos y responde con resultados HTML via SMTP.
- * Se ejecuta en un ciclo continuo con reconexion automatica.
+ * Orquestador del ciclo: POP3 → parseo/despacho → SMTP → espera → repetir.
+ * No contiene comandos: delega todo en {@link CommandDispatcher}.
  */
 public class MailProcessor {
 
+    private final Config config;
+    private final CommandDispatcher dispatcher;
     private final DataBase db;
 
-    public MailProcessor() {
-        this.db = new DataBase();
-        this.db.connect();
+    public MailProcessor(Config config, CommandDispatcher dispatcher) {
+        this.config = config;
+        this.dispatcher = dispatcher;
+        this.db = new DataBase(config);
     }
 
-    /** Inicia el ciclo infinito de escucha: POP3 → procesar → SMTP → esperar → repetir. */
+    /** Ciclo continuo con reconexión automática ante errores. */
     public void start() {
-        while (true) {
+        try {
+            db.connect();
+        } catch (Exception e) {
+            Log.error("No se pudo conectar a la base de datos", e);
+            return;
+        }
+        Runtime.getRuntime().addShutdownHook(new Thread(db::close));
+
+        while (!Thread.currentThread().isInterrupted()) {
             try {
-                processBatch();
-                Thread.sleep(15000);
+                runOnce();
+                Thread.sleep(config.pollIntervalMillis);
             } catch (InterruptedException e) {
-                System.out.println("[!]: Ciclo interrumpido");
+                Thread.currentThread().isInterrupted();
                 break;
             } catch (Exception e) {
-                System.err.println("[!]: Error en ciclo: " + e.getMessage());
-                try { Thread.sleep(30000); } catch (InterruptedException ie) { break; }
+                Log.error("Error en el ciclo de procesamiento", e);
+                try {
+                    Thread.sleep(config.pollIntervalMillis);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().isInterrupted();
+                    break;
+                }
             }
         }
         db.close();
     }
 
-    /** Conecta POP3, procesa todos los mensajes y los elimina del buzón. */
-    private void processBatch() {
-        POP3 pop = new POP3();
-        pop.connect();
+    /** Procesa un lote completo de correos (útil también con cron: App --once). */
+    public void runOnce() throws Exception {
+        if (!db.isConnected()) db.connect();
+        POP3 pop = new POP3(config);
+        try {
+            pop.connect();
+            for (int id : pop.fetchMessageIds()) {
+                try {
+                    processMessage(pop, id);
+                } catch (Exception e) {
+                    Log.error("Error al procesar el mensaje " + id, e);
+                }
+            }
+        } finally {
+            try {
+                pop.disconnect();
+            } catch (IOException e) {
+                Log.error("Error al cerrar la sesión POP3", e);
+            }
+        }
+    }
 
-        List<Integer> ids = pop.fetchMessageIds();
-        if (ids == null || ids.isEmpty()) {
-            System.out.println("[!]: No hay mensajes en el buzon");
-            pop.disconnect();
+    private void processMessage(POP3 pop, int id) throws IOException {
+        String raw = pop.getMessageContent(id);
+        if (raw == null) return;
+
+        String from = header(raw, "From:");
+        String subject = header(raw, "Subject:");
+        if (from == null || subject == null) {
+            Log.error("Mensaje " + id + " sin From o Subject; se omite");
+            deleteIfConfigured(pop, id);
             return;
         }
 
-        for (int id : ids) {
-            try {
-                String msg = pop.getMessageContent(id);
-                if (msg == null) continue;
+        Log.info("Procesando mensaje " + id + " de " + from + " | Asunto: " + subject);
+        String response = dispatcher.dispatch(subject, db);
+        Log.info("Respuesta generada para " + from + ":\n" + response);
 
-                String from = extractFrom(msg);
-                String subject = extractSubject(msg);
-
-                if (from == null || subject == null) {
-                    System.out.println("[!]: Mensaje sin remitente o asunto, se omite");
-                    pop.deleteMessage(id);
-                    continue;
-                }
-
-                System.out.println("\n[MP]: Procesando mensaje de " + from);
-                System.out.println("[MP]: Asunto: " + subject);
-
-                String result = CommandParser.execute(subject, db);
-                System.out.println("[MP]: Resultado:\n" + result);
-
-                SMTPSend smtp = new SMTPSend();
-                smtp.send("grupo06cc@tecnoweb.org.bo", from, "RE: " + subject, result);
-
-                pop.deleteMessage(id);
-            } catch (Exception e) {
-                System.err.println("[!]: Error procesando mensaje " + id + ": " + e.getMessage());
-            }
-        }
-
-        pop.disconnect();
+        SMTPSend smtp = new SMTPSend(config);
+        smtp.send(config.fromAddress, extractAddress(from), "RE: " + subject, response);
+        deleteIfConfigured(pop, id);
     }
 
-    /** Extrae el valor del cabezal From: de un correo crudo. */
-    private String extractFrom(String message) {
-        String[] lines = message.split("\n");
-        for (String line : lines) {
-            if (line.toUpperCase().startsWith("FROM:")) {
-                String value = line.substring("FROM:".length()).trim();
-                if (!value.isEmpty()) return value;
+    private void deleteIfConfigured(POP3 pop, int id) {
+        if (!config.deleteAfterProcessing) return;
+        try {
+            pop.deleteMessage(id);
+        } catch (IOException e) {
+            Log.error("No se pudo borrar el mensaje " + id, e);
+        }
+    }
+
+    /** Extrae un cabecar (con plegado RFC 5322) y decodifica RFC 2047. */
+    public static String header(String rawMessage, String name) {
+        if (rawMessage == null) return null;
+        String prefix = name.toLowerCase(Locale.ROOT);
+        String[] lines = rawMessage.split("\\R", -1);
+        for (int i = 0; i < lines.length; i++) {
+            String line = lines[i];
+            if (!line.toLowerCase(Locale.ROOT).startsWith(prefix)) continue;
+            StringBuilder value = new StringBuilder(line.substring(name.length()).trim());
+            while (i + 1 < lines.length && isFolded(lines[i + 1])) {
+                value.append(' ').append(lines[++i].trim());
             }
+            if (!value.isEmpty()) return decodeRFC2047(value.toString());
         }
         return null;
     }
 
-    /** Extrae el valor del cabezal Subject:, con decodificacion RFC 2047. */
-    private String extractSubject(String message) {
-        String[] lines = message.split("\n");
-        for (String line : lines) {
-            if (line.toUpperCase().startsWith("SUBJECT:")) {
-                String value = line.substring("SUBJECT:".length()).trim();
-                if (!value.isEmpty()) return decodeRFC2047(value);
-            }
-        }
-        return null;
+    private static boolean isFolded(String line) {
+        return !line.isBlank() && (line.charAt(0) == ' ' || line.charAt(0) == '\t');
     }
 
-    /**
-     * Decodifica palabras codificadas RFC 2047 (ej. =?UTF-8?B?base64?= o =?ISO-8859-1?Q?QP?=)
-     * que aparecen en cabezales Subject de correos.
-     */
-    private String decodeRFC2047(String text) {
+    /** Extrae la dirección de un cabecar tipo "Nombre &lt;correo@dominio&gt;". */
+    public static String extractAddress(String headerValue) {
+        if (headerValue == null) return "";
+        int lt = headerValue.indexOf('<');
+        int gt = headerValue.indexOf('>', lt + 1);
+        return lt >= 0 && gt > lt
+            ? headerValue.substring(lt + 1, gt).trim()
+            : headerValue.trim();
+    }
+
+    /** Decodifica palabras codificadas RFC 2047 en asuntos (B y Q). */
+    public static String decodeRFC2047(String text) {
         StringBuilder result = new StringBuilder();
         int i = 0;
         while (i < text.length()) {
@@ -122,54 +151,50 @@ public class MailProcessor {
                 result.append(text.substring(start));
                 break;
             }
-            String encoded = text.substring(start, end + 2);
-            result.append(decodeEncodedWord(encoded));
+            result.append(decodeEncodedWord(text.substring(start, end + 2)));
             i = end + 2;
+            // RFC 2047: el espacio entre palabras codificadas consecutivas se ignora.
+            while (i < text.length() && Character.isWhitespace(text.charAt(i)) &&
+                text.startsWith("=?", i + 1)) {
+                i++;
+            }
         }
         return result.toString();
     }
 
-    /** Decodifica una sola palabra codificada =?charset?encoding?data?=. */
-    private String decodeEncodedWord(String encodedWord) {
+    private static String decodeEncodedWord(String word) {
         try {
-            String inner = encodedWord.substring(2, encodedWord.length() - 2);
-            String[] parts = inner.split("\\?");
-            if (parts.length < 3) return encodedWord;
-            String charset = parts[0];
-            String encoding = parts[1].toUpperCase();
-            String data = parts[2];
-            byte[] bytes;
-            if ("B".equals(encoding)) {
-                bytes = Base64.getDecoder().decode(data);
-            } else {
-                bytes = decodeQP(data);
-            }
-            return new String(bytes, charset);
+            String[] parts = word.substring(2, word.length() - 2).split("\\?");
+            if (parts.length < 3) return word;
+            String encoding = parts[1].toUpperCase(Locale.ROOT);
+            byte[] bytes = "B".equals(encoding)
+                ? Base64.getDecoder().decode(parts[2])
+                : decodeQuotedPrintable(parts[2]);
+            return new String(bytes, Charset.forName(parts[0]));
         } catch (Exception e) {
-            return encodedWord;
+            return word;
         }
     }
 
-    /** Decodifica texto codificado en Quoted-Printable (codificacion Q de RFC 2047). */
-    private byte[] decodeQP(String s) {
-        ByteArrayOutputStream baos = new ByteArrayOutputStream();
-        for (int i = 0; i < s.length(); i++) {
-            char c = s.charAt(i);
+    private static byte[] decodeQuotedPrintable(String text) {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
             if (c == '_') {
-                baos.write(' ');
-            } else if (c == '=' && i + 2 < s.length()) {
-                int hi = Character.digit(s.charAt(i + 1), 16);
-                int lo = Character.digit(s.charAt(i + 2), 16);
-                if (hi >= 0 && lo >= 0) {
-                    baos.write((hi << 4) | lo);
+                bytes.write(' ');
+            } else if (c == '=' && i + 2 < text.length()) {
+                int high = Character.digit(text.charAt(i + 1), 16);
+                int low = Character.digit(text.charAt(i + 2), 16);
+                if (high >= 0 && low >= 0) {
+                    bytes.write((high << 4) | low);
                     i += 2;
                 } else {
-                    baos.write(c);
+                    bytes.write(c);
                 }
             } else {
-                baos.write(c);
+                bytes.write(c);
             }
         }
-        return baos.toByteArray();
+        return bytes.toByteArray();
     }
 }

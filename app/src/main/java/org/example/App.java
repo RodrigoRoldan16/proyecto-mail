@@ -1,9 +1,33 @@
 package org.example;
 
+import java.util.Locale;
+
+/** Punto de entrada. Aquí se registran los comandos del sistema a implementar. */
 public class App {
 
     public static void main(String[] args) {
-        MailProcessor mp = new MailProcessor();
-        mp.start();
+        Config config = Config.fromEnvironment();
+        HtmlBuilder.setAppName(config.appName);
+
+        CommandDispatcher dispatcher = new CommandDispatcher();
+        // Registra aquí los comandos del nuevo sistema, por ejemplo:
+        // dispatcher.register("LISPER", (command, db) -> {
+        //     SqlResult result = db.query("SELECT id, nombre FROM persona WHERE ... = ?",
+        //                                 command.params().get(0));
+        //     return HtmlBuilder.table(result);
+        // });
+        // dispatcher.register("AYUDA", (command, db) -> dispatcher.helpBody());
+        Log.info("Comandos registrados: " + dispatcher.commandNames());
+
+        MailProcessor processor = new MailProcessor(config, dispatcher);
+        try {
+            if (args.length > 0 && "--once".equals(args[0].toLowerCase(Locale.ROOT))) {
+                processor.runOnce(); // una sola pasada, pensado para cron
+            } else {
+                processor.start();   // demonio con ciclo periódico
+            }
+        } catch (Exception e) {
+            Log.error("Ejecución terminada con errores", e);
+        }
     }
 }

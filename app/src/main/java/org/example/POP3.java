@@ -1,102 +1,77 @@
 package org.example;
 
-import java.util.*;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
- * Cliente POP3 minimo para obtener correos de un buzón remoto.
- * Maneja respuestas multilinea con dot-stuffing via SocketServer.getMultiline().
+ * Cliente POP3 mínimo para recuperar correos de un buzón.
+ * No conoce comandos ni esquemas: solo habla el protocolo.
  */
 public class POP3 {
 
     private final SocketServer server;
-    private final String user = "grupo02cc";
-    private final String password = "grup002grup002*";
+    private final String user;
+    private final String password;
 
-    public POP3() {
-        server = new SocketServer(110);
+    public POP3(Config config) {
+        this.user = config.mailUser;
+        this.password = config.mailPassword;
+        this.server = new SocketServer(config.mailHost, config.pop3Port);
     }
 
-    /** Autentica con el servidor POP3 usando USER/PASS. */
-    public void connect() {
-        server.executeCommand("USER " + this.user);
-        server.readLine();
-        server.executeCommand("PASS " + this.password);
-        server.readLine();
+    /** Autentica con USER/PASS; lanza IOException si el servidor responde -ERR. */
+    public void connect() throws IOException {
+        expectOk(server.command("USER " + user), "USER");
+        expectOk(server.command("PASS " + password, true), "PASS");
     }
 
-    /** Obtiene e imprime todos los mensajes en stdout (para depuracion). */
-    public void readMessages() {
-        List<String> messages = fetchAllMessages();
-        if (messages.isEmpty()) {
-            System.out.println("[!]: No hay mensajes");
-            return;
-        }
-        for (int i = 0; i < messages.size(); i++) {
-            System.out.println(
-                "\n========== MENSAJE " + (i + 1) + " =========="
-            );
-            System.out.print(messages.get(i));
-            System.out.println("===================================");
-        }
-    }
-
-    /** Devuelve una lista con el contenido crudo de los mensajes del buzón. */
-    public List<String> fetchAllMessages() {
-        List<Integer> ids = fetchMessageIds();
+    /** Devuelve el contenido crudo de todos los mensajes (útil para depuración). */
+    public List<String> fetchAllMessages() throws IOException {
         List<String> messages = new ArrayList<>();
-        if (ids == null || ids.isEmpty()) return messages;
-        for (int id : ids) {
+        for (int id : fetchMessageIds()) {
             String content = getMessageContent(id);
             if (content != null) messages.add(content);
         }
         return messages;
     }
 
-    /** Parsea la respuesta LIST para extraer los IDs numericos de los mensajes. */
-    public List<Integer> fetchMessageIds() {
-        server.executeCommand("LIST");
-        String line = server.readLine();
-        if (line == null || line.startsWith("-ERR")) {
-            System.out.println("[!]: Error al listar mensajes");
-            return null;
-        }
-        String multi = server.getMultiline();
+    /** Parsea la respuesta LIST y devuelve los IDs numéricos de los mensajes. */
+    public List<Integer> fetchMessageIds() throws IOException {
+        String response = server.command("LIST");
+        expectOk(response, "LIST");
         List<Integer> ids = new ArrayList<>();
-        for (String s : multi.split("\n")) {
-            s = s.trim();
-            if (s.isEmpty()) continue;
-            String[] parts = s.split("\\s+");
-            if (parts.length >= 1) {
-                try {
-                    ids.add(Integer.parseInt(parts[0]));
-                } catch (NumberFormatException e) {
-                    // ignorar lineas malformadas
-                }
+        for (String line : server.getMultiline().split("\n")) {
+            String[] parts = line.trim().split("\\s+");
+            if (parts.length == 0 || parts[0].isBlank()) continue;
+            try {
+                ids.add(Integer.parseInt(parts[0]));
+            } catch (NumberFormatException e) {
+                Log.error("ID de mensaje ignorado: " + parts[0]);
             }
         }
         return ids;
     }
 
-    /** Recupera un mensaje individual por ID numerico via RETR. */
-    public String getMessageContent(int id) {
-        server.executeCommand("RETR " + id);
-        String line = server.readLine();
-        if (line == null || line.startsWith("-ERR")) {
-            System.out.println("[!]: Error al recuperar mensaje " + id);
-            return null;
-        }
+    /** Recupera un mensaje individual por ID mediante RETR. */
+    public String getMessageContent(int id) throws IOException {
+        expectOk(server.command("RETR " + id), "RETR " + id);
         return server.getMultiline();
     }
 
-    /** Marca un mensaje para eliminacion via DELE (se borra al hacer QUIT). */
-    public void deleteMessage(int id) {
-        server.executeCommand("DELE " + id);
-        server.readLine();
+    /** Marca un mensaje para borrado (se aplica al enviar QUIT). */
+    public void deleteMessage(int id) throws IOException {
+        expectOk(server.command("DELE " + id), "DELE " + id);
     }
 
-    /** Envia QUIT para cerrar la conexion y efectuar las eliminaciones. */
-    public void disconnect() {
-        server.executeCommand("QUIT");
-        server.readLine();
+    /** Cierra la sesión y aplica los borrados pendientes. */
+    public void disconnect() throws IOException {
+        server.command("QUIT");
+    }
+
+    private void expectOk(String response, String stage) throws IOException {
+        if (response == null || !response.startsWith("+OK")) {
+            throw new IOException("POP3 rechazó " + stage + ": " + response);
+        }
     }
 }

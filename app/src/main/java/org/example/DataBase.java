@@ -2,123 +2,105 @@ package org.example;
 
 import java.sql.Connection;
 import java.sql.DriverManager;
+import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
-import java.sql.Statement;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
- * Envoltorio ligero para PostgreSQL (base de datos de tesis).
- * Provee ejecucion de consultas que devuelve texto separado por pipes para
- * conversion facil a tabla HTML.
+ * Acceso genérico a PostgreSQL mediante sentencias preparadas.
+ * No contiene SQL de ningún sistema: las consultas las aporta cada handler.
  */
 public class DataBase {
 
-	private Connection connection;
-	private final String url =
-		"jdbc:postgresql://softproject.qzz.io:5432/repofichdb";
-	private final String user = "postgres";
-	private final String password = "Admin123#";
+    private final String url;
+    private final String user;
+    private final String password;
+    private Connection connection;
 
-	/** Abre una conexion a la base de datos. Debe llamarse antes de cualquier consulta. */
-	public void connect() {
-		try {
-			connection = DriverManager.getConnection(url, user, password);
-			System.out.println("Conexion exitosa a PostgreSQL");
-		} catch (SQLException e) {
-			System.err.println("Error de conexion: " + e.getMessage());
-		}
-	}
+    public DataBase(Config config) {
+        this.url = config.dbUrl;
+        this.user = config.dbUser;
+        this.password = config.dbPassword;
+    }
 
-	/** Ejecuta SQL e imprime resultados en stdout (para depuracion). */
-	public void executeSQL(String sql) {
-		if (connection == null) {
-			System.out.println("No hay conexion a la base de datos");
-			return;
-		}
+    public void connect() throws SQLException {
+        connection = DriverManager.getConnection(url, user, password);
+        Log.info("Conexión exitosa a PostgreSQL: " + url);
+    }
 
-		try (Statement stmt = connection.createStatement()) {
-			boolean isQuery = sql.trim().toUpperCase().startsWith("SELECT");
-			if (isQuery) {
-				ResultSet rs = stmt.executeQuery(sql);
-				System.out.println("Resultado de la consulta:");
-				int columnCount = rs.getMetaData().getColumnCount();
-				while (rs.next()) {
-					StringBuilder row = new StringBuilder();
-					for (int i = 1; i <= columnCount; i++) {
-						row.append(rs.getString(i)).append(" | ");
-					}
-					System.out.println(row);
-				}
-				rs.close();
-			} else {
-				int affected = stmt.executeUpdate(sql);
-				System.out.println("Filas afectadas: " + affected);
-			}
-		} catch (SQLException e) {
-			System.err.println("Error al ejecutar SQL: " + e.getMessage());
-		}
-	}
+    public boolean isConnected() {
+        try {
+            return connection != null && !connection.isClosed();
+        } catch (SQLException e) {
+            return false;
+        }
+    }
 
-	/**
-	 * Ejecuta SQL y devuelve resultados como texto separado por pipes.
-	 * La primera linea contiene los encabezados de columna; las siguientes son filas.
-	 */
-	public String executeSQLWithResult(String sql) {
-		if (connection == null) {
-			return "Error: No hay conexion a la base de datos";
-		}
-		StringBuilder result = new StringBuilder();
-		try (Statement stmt = connection.createStatement()) {
-			boolean isQuery = sql.trim().toUpperCase().startsWith("SELECT");
-			if (isQuery) {
-				ResultSet rs = stmt.executeQuery(sql);
-				int columnCount = rs.getMetaData().getColumnCount();
-				// Fila de encabezados
-				for (int i = 1; i <= columnCount; i++) {
-					result.append(rs.getMetaData().getColumnName(i));
-					if (i < columnCount) result.append(" | ");
-				}
-				result.append("\n");
-				// Filas de datos
-				while (rs.next()) {
-					for (int i = 1; i <= columnCount; i++) {
-						String val = rs.getString(i);
-						result.append(val != null ? val : "");
-						if (i < columnCount) result.append(" | ");
-					}
-					result.append("\n");
-				}
-				rs.close();
-				if (result.toString().strip().isEmpty()) {
-					result = new StringBuilder("(sin resultados)\n");
-				}
-			} else {
-				int affected = stmt.executeUpdate(sql);
-				result
-					.append("Filas afectadas: ")
-					.append(affected)
-					.append("\n");
-			}
-		} catch (SQLException e) {
-			return "Error SQL: " + e.getMessage();
-		}
-		return result.toString();
-	}
+    /**
+     * Ejecuta un SELECT con parámetros ligados (?).
+     * Ejemplo: query("SELECT id, nombre FROM persona WHERE id = ?", id)
+     */
+    public SqlResult query(String sql, Object... params) throws SQLException {
+        ensureConnected();
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            bind(statement, params);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                return read(resultSet);
+            }
+        }
+    }
 
-	/** Escape SQL basico: duplica comillas simples y backslashes. */
-	public static String sanitize(String s) {
-		return s.replace("'", "''").replace("\\", "\\\\");
-	}
+    /** Ejecuta INSERT/UPDATE/DELETE con parámetros ligados y devuelve filas afectadas. */
+    public int update(String sql, Object... params) throws SQLException {
+        ensureConnected();
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            bind(statement, params);
+            return statement.executeUpdate();
+        }
+    }
 
-	/** Cierra la conexion a la base de datos. */
-	public void close() {
-		try {
-			if (connection != null) {
-				connection.close();
-				System.out.println("Conexion cerrada");
-			}
-		} catch (SQLException e) {
-			System.err.println("Error al cerrar conexion: " + e.getMessage());
-		}
-	}
+    private void bind(PreparedStatement statement, Object... params) throws SQLException {
+        for (int i = 0; i < params.length; i++) {
+            statement.setObject(i + 1, params[i]);
+        }
+    }
+
+    private SqlResult read(ResultSet resultSet) throws SQLException {
+        ResultSetMetaData meta = resultSet.getMetaData();
+        int columnCount = meta.getColumnCount();
+        List<String> columns = new ArrayList<>(columnCount);
+        for (int i = 1; i <= columnCount; i++) {
+            columns.add(meta.getColumnLabel(i));
+        }
+        List<List<String>> rows = new ArrayList<>();
+        while (resultSet.next()) {
+            List<String> row = new ArrayList<>(columnCount);
+            for (int i = 1; i <= columnCount; i++) {
+                String value = resultSet.getString(i);
+                row.add(value == null ? "" : value);
+            }
+            rows.add(row);
+        }
+        return new SqlResult(columns, rows);
+    }
+
+    private void ensureConnected() throws SQLException {
+        if (!isConnected()) {
+            throw new SQLException("No hay conexión a la base de datos");
+        }
+    }
+
+    public void close() {
+        try {
+            if (connection != null && !connection.isClosed()) {
+                connection.close();
+                Log.info("Conexión a PostgreSQL cerrada");
+            }
+        } catch (SQLException e) {
+            Log.error("Error al cerrar la conexión", e);
+        }
+    }
 }

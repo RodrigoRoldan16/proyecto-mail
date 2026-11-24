@@ -1,111 +1,128 @@
 package org.example;
 
+import java.io.IOException;
 import java.util.Base64;
 import java.util.List;
 
-/**
- * Cliente SMTP que envia correos HTML con adjuntos opcionales.
- * Usa EHLO + BODY=8BITMIME para soporte correcto de UTF-8.
- */
+/** Cliente SMTP genérico: envía HTML UTF-8 y, opcionalmente, adjuntos. */
 public class SMTPSend {
 
+    private final Config config;
     private final SocketServer server;
+    private boolean finished;
 
-    public SMTPSend() {
-        server = new SocketServer(25);
+    public SMTPSend(Config config) {
+        this.config = config;
+        this.server = new SocketServer(config.mailHost, config.smtpPort);
     }
 
-    /**
-     * Envia un correo HTML simple.
-     * El cuerpo se divide por \n para que cada linea no supere el limite SMTP de 998 caracteres.
-     */
-    public void send(String from, String to, String subject, String body) {
-        sendEnvelope(from, to);
-        server.executeCommand("Subject: " + subject);
-        server.executeCommand("MIME-Version: 1.0");
-        server.executeCommand("Content-Type: text/html; charset=UTF-8");
-        server.executeCommand("Content-Transfer-Encoding: 8bit");
-        server.executeCommand("");
-        for (String line : body.split("\n")) {
-            server.executeCommand(dotEscape(line));
-        }
-        server.executeCommand(".");
-        server.executeCommand("QUIT");
-        System.out.println("[#]: Correo enviado a " + to);
-    }
-
-    /**
-     * Envia un correo multipart con cuerpo HTML y archivos adjuntos.
-     * Los adjuntos se codifican en base64.
-     */
-    public void sendWithAttachment(String from, String to, String subject,
-            String body, List<Attachment> attachments) {
-        String boundary = "===" + System.currentTimeMillis() + "===";
-
-        sendEnvelope(from, to);
-        server.executeCommand("Subject: " + subject);
-        server.executeCommand("MIME-Version: 1.0");
-        server.executeCommand("Content-Type: multipart/mixed; boundary=\"" + boundary + "\"");
-        server.executeCommand("");
-        server.executeCommand("--" + boundary);
-        server.executeCommand("Content-Type: text/html; charset=UTF-8");
-        server.executeCommand("Content-Transfer-Encoding: 8bit");
-        server.executeCommand("");
-        for (String line : body.split("\n")) {
-            server.executeCommand(dotEscape(line));
-        }
-        for (Attachment att : attachments) {
-            server.executeCommand("--" + boundary);
-            server.executeCommand("Content-Type: " + att.mimeType);
-            server.executeCommand("Content-Disposition: attachment; filename=\"" + att.filename + "\"");
-            server.executeCommand("Content-Transfer-Encoding: base64");
+    /** Envía un correo HTML simple. El cuerpo se divide por líneas (máx. 998 chars). */
+    public void send(String from, String to, String subject, String body)
+        throws IOException {
+        try {
+            sendEnvelope(from, to);
+            server.executeCommand("Subject: " + header(subject));
+            server.executeCommand("MIME-Version: 1.0");
+            server.executeCommand("Content-Type: text/html; charset=UTF-8");
+            server.executeCommand("Content-Transfer-Encoding: 8bit");
             server.executeCommand("");
-            String encoded = Base64.getMimeEncoder().encodeToString(att.data);
-            int maxLen = 76;
-            for (int i = 0; i < encoded.length(); i += maxLen) {
-                int end = Math.min(i + maxLen, encoded.length());
-                server.executeCommand(encoded.substring(i, end));
+            sendBody(body);
+            finish();
+            Log.info("Correo enviado a " + to);
+        } finally {
+            close();
+        }
+    }
+
+    /** Envía un correo multipart con cuerpo HTML y adjuntos codificados en base64. */
+    public void sendWithAttachment(
+        String from, String to, String subject, String body,
+        List<Attachment> attachments
+    ) throws IOException {
+        try {
+            String boundary = "===" + System.currentTimeMillis() + "===";
+            sendEnvelope(from, to);
+            server.executeCommand("Subject: " + header(subject));
+            server.executeCommand("MIME-Version: 1.0");
+            server.executeCommand(
+                "Content-Type: multipart/mixed; boundary=\"" + boundary + "\""
+            );
+            server.executeCommand("");
+            server.executeCommand("--" + boundary);
+            server.executeCommand("Content-Type: text/html; charset=UTF-8");
+            server.executeCommand("Content-Transfer-Encoding: 8bit");
+            server.executeCommand("");
+            sendBody(body);
+            for (Attachment attachment : attachments) {
+                server.executeCommand("--" + boundary);
+                server.executeCommand("Content-Type: " + attachment.mimeType());
+                server.executeCommand(
+                    "Content-Disposition: attachment; filename=\"" +
+                    header(attachment.filename()) + "\""
+                );
+                server.executeCommand("Content-Transfer-Encoding: base64");
+                server.executeCommand("");
+                String encoded = Base64.getMimeEncoder().encodeToString(attachment.data());
+                for (int i = 0; i < encoded.length(); i += 76) {
+                    server.executeCommand(encoded.substring(i, Math.min(i + 76, encoded.length())));
+                }
             }
+            server.executeCommand("--" + boundary + "--");
+            finish();
+            Log.info("Correo con " + attachments.size() + " adjunto(s) enviado a " + to);
+        } finally {
+            close();
         }
-        server.executeCommand("--" + boundary + "--");
+    }
+
+    /** EHLO → MAIL FROM (8BITMIME) → RCPT TO → DATA. */
+    private void sendEnvelope(String from, String to) throws IOException {
+        String hello = server.readSmtpResponse();
+        if (!hello.startsWith("250")) {
+            throw new IOException("SMTP rechazó EHLO: " + hello.strip());
+        }
+        expect(server.command("MAIL FROM:<" + header(from) + "> BODY=8BITMIME"), 250, "MAIL FROM");
+        expect(server.command("RCPT TO:<" + header(to) + ">"), 250, "RCPT TO");
+        expect(server.command("DATA"), 354, "DATA");
+    }
+
+    private void sendBody(String body) throws IOException {
+        for (String line : body.split("\\R", -1)) {
+            server.executeCommand(dotEscape(line));
+        }
         server.executeCommand(".");
+    }
+
+    private void finish() throws IOException {
+        expect(server.readLine(), 250, "fin de DATA");
         server.executeCommand("QUIT");
-        System.out.println("[#]: Correo con adjuntos enviado a " + to);
+        finished = true;
     }
 
-    /**
-     * Envoltorio SMTP comun: EHLO → MAIL FROM (con 8BITMIME) → RCPT TO → DATA.
-     * EHLO es necesario para que el servidor anuncie soporte 8BITMIME.
-     * Sin BODY=8BITMIME el servidor puede distorsionar caracteres acentuados.
-     */
-    private void sendEnvelope(String from, String to) {
-        server.executeCommand("EHLO mail.tecnoweb.org.bo");
-        server.readSmtpResponse();
-        server.executeCommand("MAIL FROM:<" + from + "> BODY=8BITMIME");
-        server.readLine();
-        server.executeCommand("RCPT TO:<" + to + ">");
-        server.readLine();
-        server.executeCommand("DATA");
-        server.readLine();
+    private void expect(String response, int code, String stage) throws IOException {
+        if (response == null || !response.startsWith(Integer.toString(code))) {
+            throw new IOException("SMTP rechazó " + stage + ": " + response);
+        }
     }
 
-    /** Dot-stuffing SMTP: las lineas que empiezan con "." reciben un "." adicional al inicio. */
+    /** Dot-stuffing SMTP: las líneas que empiezan con "." reciben otro ".". */
     private String dotEscape(String line) {
-        if (line.startsWith(".")) {
-            return "." + line;
-        }
-        return line;
+        return line.startsWith(".") ? "." + line : line;
     }
 
-    public static class Attachment {
-        public final String filename;
-        public final String mimeType;
-        public final byte[] data;
-
-        public Attachment(String filename, String mimeType, byte[] data) {
-            this.filename = filename;
-            this.mimeType = mimeType;
-            this.data = data;
-        }
+    /** Evita inyección de cabeceras mediante CRLF en Subject/From/To/filename. */
+    private String header(String value) {
+        if (value == null) return "";
+        return value.replace("\r", "").replace("\n", "");
     }
+
+    /** Cierra la conexión (DataOutputStream no queda abierta). */
+    public void close() {
+        if (!finished) {
+            try { server.command("QUIT"); } catch (IOException ignored) { /* conexión caída */ }
+        }
+        server.close();
+    }
+
+    public record Attachment(String filename, String mimeType, byte[] data) {}
 }

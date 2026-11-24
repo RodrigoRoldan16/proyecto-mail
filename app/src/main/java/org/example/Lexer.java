@@ -3,10 +3,28 @@ package org.example;
 import java.util.ArrayList;
 import java.util.List;
 
-public class Lexer {
+/**
+ * Analizador léxico de asuntos con la gramática:
+ *
+ * <pre>
+ * COMANDO [ "parámetro" , "parámetro" , ... ]
+ * </pre>
+ *
+ * <p>Soporta espacios en cualquier posición, UTF-8 y escape de comillas
+ * ({@code \"}), barras invertidas y caracteres de control dentro de los
+ * parámetros. Es independiente del significado de los comandos.</p>
+ */
+public final class Lexer {
+
+    public static class LexException extends RuntimeException {
+        public LexException(String message) {
+            super(message);
+        }
+    }
 
     public static class Token {
         public enum Type { COMMAND, LBRACKET, RBRACKET, STRING, COMMA, EOF }
+
         public final Type type;
         public final String value;
 
@@ -29,16 +47,17 @@ public class Lexer {
     private int pos;
 
     public Lexer(String input) {
+        if (input == null) throw new LexException("Entrada nula");
         this.input = input;
-        this.pos = 0;
     }
 
     public List<Token> tokenize() {
         List<Token> tokens = new ArrayList<>();
         while (pos < input.length()) {
             char c = input.charAt(pos);
-
-            if (c == '[') {
+            if (Character.isWhitespace(c)) {
+                pos++;
+            } else if (c == '[') {
                 tokens.add(new Token(Token.Type.LBRACKET, "["));
                 pos++;
             } else if (c == ']') {
@@ -49,15 +68,12 @@ public class Lexer {
                 pos++;
             } else if (c == '"') {
                 tokens.add(readString());
-            } else if (c == '\\') {
-                pos++;
-                if (pos < input.length()) pos++;
-            } else if (Character.isWhitespace(c)) {
-                pos++;
             } else if (Character.isLetter(c) || c == '_') {
                 tokens.add(readCommand());
             } else {
-                pos++;
+                throw new LexException(
+                    "Carácter inesperado '" + c + "' en la posición " + pos
+                );
             }
         }
         tokens.add(new Token(Token.Type.EOF));
@@ -66,32 +82,35 @@ public class Lexer {
 
     private Token readCommand() {
         int start = pos;
-        while (pos < input.length() && (Character.isLetterOrDigit(input.charAt(pos)) || input.charAt(pos) == '_')) {
+        while (pos < input.length() && (
+            Character.isLetterOrDigit(input.charAt(pos)) || input.charAt(pos) == '_'
+        )) {
             pos++;
         }
         return new Token(Token.Type.COMMAND, input.substring(start, pos));
     }
 
     private Token readString() {
-        pos++;
-        StringBuilder sb = new StringBuilder();
+        pos++; // comilla de apertura
+        StringBuilder value = new StringBuilder();
         while (pos < input.length()) {
-            char c = input.charAt(pos);
-            if (c == '"') {
-                pos++;
-                return new Token(Token.Type.STRING, sb.toString());
-            }
+            char c = input.charAt(pos++);
+            if (c == '"') return new Token(Token.Type.STRING, value.toString());
             if (c == '\\') {
-                pos++;
-                if (pos < input.length()) {
-                    sb.append(input.charAt(pos));
-                    pos++;
+                if (pos >= input.length()) {
+                    throw new LexException("Escape incompleto al final del asunto");
                 }
+                char escaped = input.charAt(pos++);
+                value.append(switch (escaped) {
+                    case 'n' -> '\n';
+                    case 'r' -> '\r';
+                    case 't' -> '\t';
+                    default -> escaped; // \" y \\ conservan el carácter literal
+                });
                 continue;
             }
-            sb.append(c);
-            pos++;
+            value.append(c);
         }
-        return new Token(Token.Type.STRING, sb.toString());
+        throw new LexException("Cadena sin cerrar (falta \")");
     }
 }
