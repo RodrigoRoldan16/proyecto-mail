@@ -20,6 +20,7 @@ COMANDO  := [A-Za-z_][A-Za-z0-9_]*
 |---|---|---|
 | `CommandHandler` | `String handle(ParsedCommand, DataBase)` | Por cada comando del sistema |
 | `CommandDispatcher.register` | nombre → handler y metadatos de ayuda | En `App.main`, al arrancar |
+| `CommandDispatcher.registerWithAttachment` | nombre → handler que devuelve `CommandResult` | Comandos que adjuntan archivos |
 | `CommandDispatcher.helpBody` / `helpFor` | HTML de ayuda general / por comando | Comandos `AYUDA` y `HELP` |
 | `DataBase.query` | `SqlResult query(String sql, Object... params)` | Consultas SELECT |
 | `DataBase.update` | `int update(String sql, Object... params)` | INSERT/UPDATE/DELETE |
@@ -38,9 +39,12 @@ ni `SocketServer` para añadir comandos: la comunicación y la ejecución son ge
 - `CommandDispatcher.dispatch(subject, db)` → HTML completo. Nunca lanza:
   convierte errores de sintaxis, errores de validación, comandos desconocidos y
   excepciones en correos de error. Los comandos desconocidos incluyen la ayuda.
+- `CommandDispatcher.dispatchWithResult(subject, db)` → `CommandResult(html, attachments)`;
+  `dispatch` es `dispatchWithResult(...).html()`. Los errores nunca producen adjuntos.
 - `POP3`: `connect`, `fetchMessageIds`, `getMessageContent`, `deleteMessage`,
   `disconnect`. Verifica respuestas `+OK`.
 - `SMTPSend`: `send` y `sendWithAttachment`. Verifica códigos SMTP y cierra la conexión.
+  `MailProcessor` usa el segundo cuando `CommandResult.attachments()` no está vacío.
 - `SocketServer`: E/S por líneas UTF-8, dot-stuffing y respuestas multilinea.
 - `DataBase`: `connect`, `isConnected`, `query`, `update`, `close`. Sin SQL propio.
 
@@ -108,6 +112,33 @@ Detalles de implementación:
 - Las bajas son lógicas (`active=false`) para no perder referencias históricas.
 - Las validaciones lanzan `IllegalArgumentException`; `CommandDispatcher` las
   convierte en un correo «Error de validación» sin registrar traza de error.
+
+## CU8: reportes y exportación CSV
+
+`Cu8Commands` consulta solo tablas existentes: `payments`, `patients`,
+`treatment_plans` + `doctors` + `users`, `products` + `batches` y `appointments`.
+No hay escrituras, transacciones ni tablas nuevas.
+
+| Comando | Consulta principal |
+|---|---|
+| `REPING` | `payments` con `status='pagado'` y `paid_at` en el rango |
+| `REPPAC` | `patients` por `created_at`, más totales de activos |
+| `REPTRA` | `treatment_plans` agrupado por estado y doctor |
+| `REPSTOCK` | `products` con `batches`, mínimos y vencimientos a 30 días |
+| `REPGEN` | escalares de caja/pacientes/inventario + citas por estado |
+| `EXPREP` | reutiliza las mismas consultas y adjunta el CSV |
+
+Detalles:
+
+- `Range` valida `YYYY-MM-DD`, `desde <= hasta` y 366 días como máximo.
+  Para `EXPREP` las fechas son los parámetros 1 y 2 (el 0 es el tipo).
+- `MAX_ROWS` y `REPORT_MAX_ROWS` llegan desde `Config` al registrar los comandos.
+  El SQL añade `LIMIT ?` con un fila extra para detectar el desbordamiento.
+- `CsvExporter` usa `;`, CRLF, cabecera y comillas dobles; el nombre del adjunto
+  incluye tipo y rango. `CommandDispatcher.CommandResult` transporta el archivo
+  hasta `MailProcessor`, que invoca `SMTPSend.sendWithAttachment`.
+- El tipo de exportación se valida contra un mapa blanco; el nombre del archivo
+  no se construye con texto del usuario sin validar.
 
 ## Tema visual de las respuestas
 

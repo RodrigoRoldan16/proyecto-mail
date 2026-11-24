@@ -23,6 +23,10 @@ public final class Config {
     public final String dbUser;
     public final String dbPassword;
     public final long pollIntervalMillis;
+    /** Máximo de filas mostradas en un reporte HTML. */
+    public final int maxRows;
+    /** Máximo de filas exportadas a CSV. */
+    public final int reportMaxRows;
 
     private Config(
         String appName,
@@ -37,7 +41,9 @@ public final class Config {
         String dbUrl,
         String dbUser,
         String dbPassword,
-        long pollIntervalMillis
+        long pollIntervalMillis,
+        int maxRows,
+        int reportMaxRows
     ) {
         this.appName = appName;
         this.appTheme = appTheme;
@@ -52,6 +58,8 @@ public final class Config {
         this.dbUser = dbUser;
         this.dbPassword = dbPassword;
         this.pollIntervalMillis = pollIntervalMillis;
+        this.maxRows = maxRows;
+        this.reportMaxRows = reportMaxRows;
     }
 
     public static Config fromEnvironment() {
@@ -68,7 +76,9 @@ public final class Config {
             get("DB_URL", "jdbc:postgresql://localhost:5432/laravel"),
             get("DB_USER", "postgres"),
             get("DB_PASSWORD", "CAMBIAR"),
-            getLong("POLL_INTERVAL_MS", 15_000L)
+            getLong("POLL_INTERVAL_MS", 15_000L),
+            getInt("MAX_ROWS", 500),
+            getInt("REPORT_MAX_ROWS", 5_000)
         );
     }
 

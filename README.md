@@ -53,7 +53,9 @@ Subject crudo
 La base local (`laravel`) ya contiene el esquema y los datos de la clínica: usuarios, roles/permisos,
 pacientes, doctores, citas, consultas, odontograma, tratamientos, planes, recetas, inventario, caja y auditoría.
 
-## Caso de uso implementado: CU2 (especialidades, doctores y horarios)
+## Casos de uso implementados
+
+### CU2: especialidades, doctores y horarios
 
 `Cu2Commands.java` implementa CU2 completo y se registra en `App.main` con
 `Cu2Commands.register(dispatcher)`. No incluye autorización por rol todavía.
@@ -95,6 +97,47 @@ Cuerpo:    (vacío)
 Respuesta: tabla con cada franja del miércoles, indicando `libre` u `ocupado`,
 el paciente y el motivo de la cita.
 
+### CU8: reportes y estadísticas
+
+`Cu8Commands.java` implementa los reportes agregados y la exportación CSV. Es de
+solo lectura: no crea tablas, no usa transacciones y todavía no aplica permisos
+por rol. Se registra en `App.main` con los límites de configuración:
+
+```java
+Cu8Commands.register(dispatcher, config.maxRows, config.reportMaxRows);
+```
+
+| Comando | Parámetros | Descripción |
+|---|---|---|
+| `REPING["desde","hasta"]` | 2 | Ingresos confirmados por día y tipo, con total |
+| `REPPAC["desde","hasta"]` | 2 | Pacientes nuevos por día, activos y total histórico |
+| `REPTRA["desde","hasta"]` | 2 | Planes de tratamiento por estado y doctor |
+| `REPSTOCK["*"]` | 0–1 | Stock frente al mínimo, lotes y vencimientos a 30 días |
+| `REPGEN["desde","hasta"]` | 2 | Resumen ejecutivo con citas, caja, planes e inventario |
+| `EXPREP["tipo","desde","hasta"]` | 3 | CSV adjunto: `ingresos`, `pacientes`, `tratamientos` o `stock` |
+
+Reglas:
+
+- Fechas `YYYY-MM-DD`; `desde <= hasta` y rango máximo de **366 días**.
+- `REPSTOCK` ignora el rango: siempre evalúa el stock actual y los vencimientos
+  a 30 días desde la fecha de la zona `America/La_Paz`.
+- Un reporte HTML con más de `MAX_ROWS` filas (500 por defecto) no se envía como
+  tabla: la respuesta pide acotar el rango o usar `EXPREP`.
+- `REPORT_MAX_ROWS` (5000 por defecto) limita las filas del CSV; si se supera,
+  el adjunto contiene solo las primeras y el correo lo advierte.
+- El CSV es UTF-8 con separador `;`, cabecera incluida y comillas dobles para
+  escapar separadores/comillas. Nombre: `reporte_<tipo>_<desde>_<hasta>.csv`.
+
+Ejemplo:
+
+```text
+Asunto: EXPREP["ingresos","2026-11-01","2026-11-30"]
+```
+
+La respuesta incluye una vista previa de hasta 10 filas y el CSV adjunto.
+`MailProcessor` elige `SMTPSend.sendWithAttachment` cuando el comando devuelve
+archivos; los demás comandos siguen usando `send`.
+
 ## Ayuda por correo
 
 `HelpCommands.java` registra los comandos de ayuda, disponibles sin parámetros
@@ -126,9 +169,11 @@ la ayuda general.
 |---|---|
 | `App.java` | Arranque; aquí se registran los comandos del sistema |
 | `Cu2Commands.java` | CU2: especialidades, doctores, horarios y agenda |
+| `Cu8Commands.java` | CU8: reportes agregados y exportación CSV |
+| `CsvExporter.java` | Serialización CSV UTF-8 y nombre del adjunto |
 | `HelpCommands.java` | `AYUDA` / `HELP`, generados desde los metadatos del registro |
 | `Config.java` | Configuración por variables de entorno (sin credenciales en el código) |
-| `MailProcessor.java` | Ciclo POP3 → despacho → SMTP, cabeceras y RFC 2047 |
+| `MailProcessor.java` | Ciclo POP3 → despacho → SMTP (con o sin adjuntos), cabeceras y RFC 2047 |
 | `POP3.java`, `SMTPSend.java`, `SocketServer.java` | Protocolos sobre sockets TCP, UTF-8 |
 | `Lexer.java`, `CommandParser.java`, `ParsedCommand.java` | Gramática del asunto |
 | `CommandHandler.java`, `CommandDispatcher.java` | Punto de extensión y despacho |
@@ -153,7 +198,8 @@ set -a; source .env; set +a
 
 Variables principales: `MAIL_HOST`, `MAIL_POP3_PORT`, `MAIL_SMTP_PORT`, `MAIL_USER`,
 `MAIL_PASSWORD`, `MAIL_FROM`, `DB_URL`, `DB_USER`, `DB_PASSWORD`, `POLL_INTERVAL_MS`,
-`APP_NAME`, `APP_THEME`, `APP_HIGH_CONTRAST`. Ver `.env.example`.
+`APP_NAME`, `APP_THEME`, `APP_HIGH_CONTRAST`, `MAX_ROWS`, `REPORT_MAX_ROWS`.
+Ver `.env.example`.
 
 El estilo de los correos replica el tema de `clinicaOdontologica` (Instrument Sans,
 radio de 10px, paleta neutra con `primary` casi negro y tablas con separadores
