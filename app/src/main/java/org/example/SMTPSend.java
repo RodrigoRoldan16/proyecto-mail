@@ -80,6 +80,7 @@ public class SMTPSend {
 
     /** EHLO → MAIL FROM (8BITMIME) → RCPT TO → DATA. */
     private void sendEnvelope(String from, String to) throws IOException {
+        server.executeCommand("EHLO localhost");
         String hello = server.readSmtpResponse();
         if (!hello.startsWith("250")) {
             throw new IOException("SMTP rechazó EHLO: " + hello.strip());

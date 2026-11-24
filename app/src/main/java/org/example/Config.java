@@ -53,7 +53,7 @@ public final class Config {
     public static Config fromEnvironment() {
         return new Config(
             get("APP_NAME", "Sistema vía Correo"),
-            get("MAIL_HOST", "mail.tecnoweb.org.bo"),
+            get("MAIL_HOST", "tecnoweb.org.bo"),
             getInt("MAIL_POP3_PORT", 110),
             getInt("MAIL_SMTP_PORT", 25),
             get("MAIL_USER", "grupoXXsa"),
