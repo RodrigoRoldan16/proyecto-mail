@@ -4,6 +4,8 @@ Infraestructura lista para implementar **cualquier sistema gobernado por comando
 de un correo. Incluye conexiones POP3/SMTP sobre sockets, ejecución PostgreSQL con sentencias
 preparadas, lexer/parser del asunto, orquestación, respuestas HTML y logging.
 
+Para una lectura rápida de arquitectura, flujo y comandos: **`GUIA_RAPIDA.md`**.
+
 El despachador arranca vacío: el proyecto registra los comandos en `App.java`.
 Los scripts de ejemplo (`LISPER`, `INSPER`) al final de este documento son
 ilustrativos y **no** están registrados en la aplicación.
