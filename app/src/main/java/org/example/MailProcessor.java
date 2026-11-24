@@ -98,14 +98,24 @@ public class MailProcessor {
             "Llamada al analizador de mensajes [mensaje " + id + "] " +
             "from=" + extractAddress(from) + " | asunto=" + subject
         );
-        String response = dispatcher.dispatch(subject, db);
+        CommandDispatcher.CommandResult result = dispatcher.dispatchWithResult(subject, db);
+        String response = result.html();
         Log.analyzer(
             "Respuesta del analizador [mensaje " + id + "] para " +
-            extractAddress(from) + " (" + response.length() + " caracteres)"
+            extractAddress(from) + " (" + response.length() + " caracteres, " +
+            result.attachments().size() + " adjunto(s))"
         );
 
         SMTPSend smtp = new SMTPSend(config);
-        smtp.send(config.fromAddress, extractAddress(from), "RE: " + subject, response);
+        String recipient = extractAddress(from);
+        if (result.attachments().isEmpty()) {
+            smtp.send(config.fromAddress, recipient, "RE: " + subject, response);
+        } else {
+            smtp.sendWithAttachment(
+                config.fromAddress, recipient, "RE: " + subject, response,
+                result.attachments()
+            );
+        }
     }
 
     /** Extrae un cabecar (con plegado RFC 5322) y decodifica RFC 2047. */
