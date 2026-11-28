@@ -1,0 +1,129 @@
+INF513-CC Entrega Proyecto No.1 - Sistemas vía Mail (Basico)
+Requisitos de finalización
+UNIVERSIDAD AUTÓNOMA GABRIEL RÉNÉ MORENO (UAGRM)
+
+Asignatura: INF513 - Tecnología Web
+Gestión: 2026-2
+Proyecto #1: Sistema de Automatización y Procesamiento de Datos Basado en Correo Electrónico (Email-Driven Architecture)
+ 
+1. Objetivo del Proyecto
+Diseñar, implementar y desplegar un sistema backend descentralizado basado en una arquitectura Email-Driven, donde los clientes interactúan con la base de datos de la aplicación exclusivamente a través de comandos estructurados enviados en el Asunto (Subject) de los correos electrónicos. El sistema deberá procesar la solicitud, interactuar con el motor de base de datos relacional y responder automáticamente al remitente confirmando el éxito o informando el detalle del error ocurrido.
+
+2. Arquitectura y Flujo Operativo del Sistema
+El flujo de procesamiento sigue el siguiente ciclo de vida por cada mensaje recibido:
+
+
+[Cliente / Remitente] 
+       │ (Envía correo con comando en el Asunto)
+       ▼
+[Servidor de Correo: tecnoweb.org.bo]
+       │ (Almacena / Despacha al script daemon de lectura)
+       ▼
+[Módulo Parser & Validador] ──(Sintaxis Inválida)──► [Correo de Error al Cliente]
+       │ (Sintaxis Válida)
+       ▼
+[Capa de Negocio / Base de Datos (PostgreSQL)]
+       ├── (Error de Ejecución) ──────────────► [Correo de Error detallado]
+       └── (Operación Exitosa) ──────────────► [Correo de Confirmación de Éxito]
+
+Recepción: El script del grupo (configurado mediante un demonio, tarea programada cron, o tubería de correo en el servidor) lee periódicamente los correos entrantes de la casilla asignada (grupoXXsa@tecnoweb.org.bo).
+
+Validación Sintáctica y Semántica: Se extrae el texto del Subject. Mediante expresiones regulares o un analizador léxico, se verifica que el comando exista, que la estructura de corchetes COMANDO["param1","param2",...] sea correcta y que los tipos de datos coincidan con el esquema de la base de datos.
+
+Ejecución Transaccional: Se ejecuta la sentencia SQL correspondiente (SELECT, INSERT, UPDATE, DELETE, etc.) utilizando consultas preparadas (Prepared Statements) para mitigar inyecciones SQL.
+
+Respuesta Automática: Se emite un correo de retorno al emisor original (mail from) notificando el resultado (Éxito con los datos o resumen, o Error con la traza descriptiva del fallo).
+
+3. Especificación de Comandos y Ejemplos
+Caso 1: Consulta de Registros (LISPER)
+Remitente: luirfer.camacho@gmail.com
+
+Destinatario: grupo20sa@tecnoweb.org.bo
+
+Asunto: LISPER["*"] (o con filtros adicionales si el diseño lo requiere)
+
+Comportamiento esperado:
+
+Valida existencia del comando LISPER.
+
+Realiza una consulta SELECT sobre la tabla persona.
+
+Envía un correo de respuesta al remitente estructurado con el listado de registros obtenidos.
+
+Si ocurre un fallo de conexión o consulta, responde con un mensaje de Error.
+
+Caso 2: Inserción de Registros (INSPER)
+Remitente: luirfer.camacho@gmail.com
+
+Destinatario: grupo20sa@tecnoweb.org.bo
+
+Asunto: INSPER["4715292","Juan Carlos","Perez Seras","Estudiante","33554433","71055123","juanperez@uagrm.edu.bo"]
+
+Comportamiento esperado:
+
+Valida existencia del comando INSPER y el número exacto de parámetros requeridos por la tabla.
+
+Inserta los datos en la tabla persona.
+
+Envía un correo de respuesta indicando "Éxito: Registro insertado correctamente".
+
+Si los parámetros están incompletos, faltan comillas, o viola restricciones de unicidad (Primary Key / Unique), responde con "Error: [Descripción del fallo]".
+
+4. Infraestructura y Credenciales de Laboratorio
+La infraestructura oficial provista por la facultad se encuentra en el dominio tecnoweb.org.bo:
+
+Servidor Web: [https://www.tecnoweb.org.bo/inf513/grupoXXsa](https://www.tecnoweb.org.bo/inf513/grupoXXsa)
+
+Servidor de Correo: grupoXXsa@tecnoweb.org.bo (Protocolos IMAP/POP3/SMTP según configuración del servidor de cátedra)
+
+Gestor de Base de Datos: db.tecnoweb.org.bo (PostgreSQL)
+
+Base de Datos Asignada: db_grupoXXsa
+
+Usuario: grupoXXsa
+
+Contraseña: grupXXgrupXX*
+
+Control de Versiones: Repositorio personal obligatorio en GitHub: [https://github.com/su_cuenta/inf513-proyecto1](https://github.com/su_cuenta/inf513-proyecto1)
+
+5. Requisitos Técnicos y Buenas Prácticas de Ingeniería
+Para garantizar la calidad técnica del desarrollo, el sistema deberá cumplir con:
+
+Robustez en el Parsing: El motor de lectura de correos debe soportar correctamente espacios en blanco adicionales, codificaciones de caracteres (UTF-8) y escapar comillas dobles dentro de los parámetros si el asunto incluye cadenas complejas.
+
+Seguridad Informática:
+
+Uso obligatorio de sentencias preparadas (Prepared Statements) para evitar inyecciones SQL.
+
+Validación estricta en el servidor de los tipos de datos recibidos antes de pasarlos al motor SQL.
+
+Manejo de Excepciones y Logging: Registro en archivos de log locales (error.log, access.log) de cada correo procesado, comandos ejecutados y excepciones capturadas para facilitar la auditoría técnica durante la defensa.
+
+Estructura del Repositorio: El repositorio en GitHub debe incluir un archivo README.md detallando la arquitectura, la estructura de la base de datos utilizada, instrucciones de instalación/configuración y el diagrama de flujo del script analizador de correos.
+
+6. Modalidad de Presentación
+Se deben entregar dos componentes obligatorios antes de las 15:00 hrs. de la fecha establecida:
+
+Documento Técnico (PUDS):
+
+Carátula oficial con los nombres y registros de los integrantes del grupo.
+
+Descripción del diseño del sistema, diagramas de arquitectura, modelo de base de datos (MER) y casos de uso.
+
+Formato impreso entregado el día de la defensa.
+
+Código Fuente y Archivo Comprimido:
+
+El proyecto completo comprimido bajo la nomenclatura exacta:
+
+2026-2_INF513-P1_grupoXXsa.tar.gz (o formato .zip).
+
+Enlace público y funcional al repositorio de GitHub Personal: [https://github.com/su_cuenta/inf513-proyecto1](https://github.com/su_cuenta/inf513-proyecto1).
+
+7. Criterios de Evaluación (Rúbrica de Defensa)
+La defensa tendrá una duración de 15 a 20 minutos por grupo, evaluándose bajo los siguientes parámetros:
+
+Tiempo : 15-20 minutos.
+Los Grupos en Orden Ascendente, se esperara un tiempo de 5 minutos por grupo en caso de no presentarse, se procederá a la siguiente grupo.
+El documento comprimido debe ser enviado y entregado  en formato zip,
+Estos trabajos se deben enviar antes de las 15:00  según la fecha definida.
